@@ -12,13 +12,13 @@ import '@fontsource/spline-sans-mono/400.css'
 import '@fontsource/spline-sans-mono/500.css'
 
 import './theme/base.css'
-import { applyTheme } from './theme/tokens'
+import { useThemeStore } from './stores/theme'
 import { router } from './router'
 import App from './App.vue'
 
-// Theme setting (light/dark/system toggle) lands in C2; light is the default until then.
-applyTheme('light')
+const pinia = createPinia()
+useThemeStore(pinia).hydrate()
 
 // Mount the UI immediately. SQLite initializes lazily via getDb() the first time a
 // screen needs it (see db/index.ts) — the database must NEVER block or blank the app.
-createApp(App).use(createPinia()).use(router).mount('#app')
+createApp(App).use(pinia).use(router).mount('#app')

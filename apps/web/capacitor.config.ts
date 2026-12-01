@@ -10,6 +10,14 @@ const config: CapacitorConfig = {
     // CSS env(safe-area-inset-*) stays 0 then, so the CSS fallbacks never double up.
     adjustMarginsForEdgeToEdge: 'auto',
   },
+  plugins: {
+    CapacitorSQLite: {
+      androidIsEncryption: true,
+      androidBiometric: {
+        biometricAuth: false,
+      },
+    },
+  },
 }
 
 export default config
