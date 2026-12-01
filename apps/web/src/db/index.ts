@@ -3,7 +3,8 @@
 // Tests never import this — they build their own in-memory driver (sqljsDriver).
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
-import { createCapacitorDriver } from './drivers/capacitorDriver';
+import { changeDbSecret, createCapacitorDriver, encryptionSupported } from './drivers/capacitorDriver';
+import { clearParkedDbKey, isDbEncrypted, markDbEncrypted, readParkedDbKey } from '../lock/lockSettings';
 import type { SqlDriver } from './driver';
 import { createAccountsRepo } from './repositories/accountsRepo';
 import { createBudgetsRepo } from './repositories/budgetsRepo';
@@ -13,9 +14,46 @@ import { createRecurringRepo } from './repositories/recurringRepo';
 import { createSavedItemsRepo } from './repositories/savedItemsRepo';
 import { createSplitPresetsRepo } from './repositories/splitPresetsRepo';
 import { createTransactionsRepo } from './repositories/transactionsRepo';
-import { seed, seedBudgets, seedCreditCard, seedDailySpend, seedHistory, seedInvestments, seedRecurring, seedSavedItems, seedSavings, seedSplitPresets } from './seed';
+import { seed, seedBudgets, seedCreditCard, seedDailySpend, seedHistory, seedInvestments, seedRecurring, seedSavedItems, seedSavings, seedSplitPresets, seedStarterDefaults } from './seed';
 
 let dbPromise: Promise<SqlDriver> | null = null;
+let dbKey: string | null = null;
+
+export function setDbKey(key: string | null): void {
+  dbKey = key;
+}
+
+export async function encryptDatabase(key: string): Promise<void> {
+  if (!encryptionSupported()) return;
+  const parked = readParkedDbKey();
+  if (isDbEncrypted() && parked !== null) {
+    await rekeyDatabase(parked, key);
+    clearParkedDbKey();
+    return;
+  }
+  await closeDb();
+  dbKey = key;
+  await getDb();
+  markDbEncrypted();
+}
+
+export async function rekeyDatabase(oldKey: string, newKey: string): Promise<void> {
+  if (!encryptionSupported()) return;
+  await closeDb();
+  await changeDbSecret(oldKey, newKey);
+  dbKey = newKey;
+}
+
+async function closeDb(): Promise<void> {
+  if (!dbPromise) return;
+  const open = dbPromise;
+  dbPromise = null;
+  try {
+    await (await open).close?.();
+  } catch {
+    return;
+  }
+}
 
 /** Lazily open (and first-run seed) the app database. Idempotent. */
 export function getDb(): Promise<SqlDriver> {
@@ -23,53 +61,58 @@ export function getDb(): Promise<SqlDriver> {
   return dbPromise;
 }
 
+function wantsDemoSeed(): boolean {
+  return (
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('seed') === 'demo'
+  );
+}
+
 async function init(): Promise<SqlDriver> {
   await initWebStoreIfNeeded();
-  const db = await createCapacitorDriver();
-  // First launch: seed the §8.1 worked example so screens have data to show.
-  // Real fresh-install empty-state handling is C4.
+  const encrypted = isDbEncrypted();
+  const secret =
+    dbKey === null && !encrypted ? null : { key: dbKey, encryptExisting: !encrypted };
+  const db = await createCapacitorDriver(secret);
+  const demo = wantsDemoSeed();
   const accounts = await createAccountsRepo(db).list();
   if (accounts.length === 0) {
-    await seed(db);
-  } else {
+    if (demo) {
+      await seed(db);
+    } else {
+      await seedStarterDefaults(db);
+      return db;
+    }
+  } else if (demo) {
     if ((await createBudgetsRepo(db).list()).length === 0) {
-      // Dev DBs created before B2 have no budgets — top up so the hub gauge has data.
       await seedBudgets(db);
     }
     if ((await createSplitPresetsRepo(db).list()).length === 0) {
-      // Dev DBs created before B4 have no split presets — top up the starter preset.
       await seedSplitPresets(db);
     }
     if ((await createSavedItemsRepo(db).list()).length === 0) {
       await seedSavedItems(db);
     }
   }
-  // Day-to-day spend lives outside seed() so tests keep the exact §8.1 totals; the app
-  // wants it or the calendar heat strip and 7-day graph draw an empty month (E2).
-  if ((await createTransactionsRepo(db).getById('txn-daily-01')) === null) {
-    await seedDailySpend(db);
+  if (demo) {
+    if ((await createTransactionsRepo(db).getById('txn-daily-01')) === null) {
+      await seedDailySpend(db);
+    }
+    if ((await createGoalsRepo(db).list()).length === 0) {
+      await seedSavings(db);
+    }
+    if ((await createInvestmentValuesRepo(db).list()).length === 0) {
+      await seedInvestments(db);
+    }
+    if ((await createRecurringRepo(db).list()).length === 0) {
+      await seedRecurring(db);
+    }
+    if ((await createTransactionsRepo(db).getById('txn-h-2026-02-inc')) === null) {
+      await seedHistory(db);
+    }
+    await seedCreditCard(db);
   }
-  // Savings accounts + a goal (B5) — same test-preserving reason: app path only.
-  if ((await createGoalsRepo(db).list()).length === 0) {
-    await seedSavings(db);
-  }
-  // Investment value snapshots (B8) so the §6.3 MP2 row shows returns — app path only, runs
-  // after seedSavings creates acc-mp2. Self-guards on the account + existing snapshots.
-  if ((await createInvestmentValuesRepo(db).list()).length === 0) {
-    await seedInvestments(db);
-  }
-  // Recurring auto-transfers + dues (B6) — app path only; the auto-transfer would perturb
-  // §8.1 totals if it ran in tests, so it lives outside seed() like the others.
-  if ((await createRecurringRepo(db).list()).length === 0) {
-    await seedRecurring(db);
-  }
-  // Monthly history (B7) so the §6.4 trend charts have shape — app path only, same reason.
-  if ((await createTransactionsRepo(db).getById('txn-h-2026-02-inc')) === null) {
-    await seedHistory(db);
-  }
-  // Credit card + its charges/payment (B9) so the §7.8 health screen has the D3 scene to
-  // draw — app path only (the charges move E(July)); self-guards on the account existing.
-  await seedCreditCard(db);
   return db;
 }
 

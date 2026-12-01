@@ -1,13 +1,36 @@
+import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 import type { SqlDriver } from '../driver';
 import { CREATE_TABLES_SQL } from '../schema';
 
 const DB_NAME = 'mapera';
 
+export interface DbSecret {
+  key: string | null;
+  encryptExisting: boolean;
+}
+
+export function encryptionSupported(): boolean {
+  return Capacitor.getPlatform() !== 'web';
+}
+
 // Real driver for device + browser (jeep-sqlite web fallback registered in main.ts).
-export async function createCapacitorDriver(): Promise<SqlDriver> {
+export async function createCapacitorDriver(secret: DbSecret | null = null): Promise<SqlDriver> {
   const sqlite = new SQLiteConnection(CapacitorSQLite);
-  const db = await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false);
+  const encrypted = secret !== null && encryptionSupported();
+
+  if (encrypted && secret.encryptExisting && secret.key !== null) {
+    const stored = await sqlite.isSecretStored();
+    if (stored.result !== true) await sqlite.setEncryptionSecret(secret.key);
+  }
+
+  const mode = !encrypted ? 'no-encryption' : secret.encryptExisting ? 'encryption' : 'secret';
+
+  if ((await sqlite.isConnection(DB_NAME, false)).result === true) {
+    await sqlite.closeConnection(DB_NAME, false);
+  }
+
+  const db = await sqlite.createConnection(DB_NAME, encrypted, mode, 1, false);
   await db.open();
   await db.execute(CREATE_TABLES_SQL);
 
@@ -19,5 +42,15 @@ export async function createCapacitorDriver(): Promise<SqlDriver> {
       const result = await db.query(sql, params as unknown[]);
       return (result.values ?? []) as T[];
     },
+    async close() {
+      await db.close();
+      await sqlite.closeConnection(DB_NAME, false);
+    },
   };
+}
+
+export async function changeDbSecret(oldKey: string, newKey: string): Promise<void> {
+  if (!encryptionSupported()) return;
+  const sqlite = new SQLiteConnection(CapacitorSQLite);
+  await sqlite.changeEncryptionSecret(newKey, oldKey);
 }
