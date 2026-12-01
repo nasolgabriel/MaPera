@@ -13,7 +13,7 @@ import type { Transaction } from '../db/repositories/types';
 const props = defineProps<{ txn: Transaction }>();
 const emit = defineEmits<{ done: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('done'));
 const store = useLedgerStore();
 
 /** Editable bucket rows + the value as typed (pesos or %), converted at the boundary. */
@@ -138,8 +138,8 @@ async function apply(): Promise<void> {
 </script>
 
 <template>
-  <div class="backdrop">
-    <section class="split-sheet" role="dialog" aria-label="Split this income">
+  <div class="sheet-backdrop" @pointerdown.self="emit('done')">
+    <section class="split-sheet sheet-panel" role="dialog" aria-modal="true" aria-label="Split this income">
       <h2 class="title">Split this income?</h2>
 
       <div class="income-card">
@@ -193,7 +193,7 @@ async function apply(): Promise<void> {
         </div>
       </div>
 
-      <p class="hint mono">any buckets · ₱ or % · always editable before apply</p>
+      <p class="hint">Mix percentage and fixed peso buckets. You can adjust any row before applying.</p>
 
       <div class="actions">
         <button class="skip" @click="emit('done')">Skip</button>
@@ -204,46 +204,29 @@ async function apply(): Promise<void> {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45); /* §6 dim */
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
 .split-sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0; /* sheet radius (§5) */
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .income-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-radius: 12px;
-  background: #16213a; /* dark card per wireframe A5, both themes */
-  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--hero-subtle-bg);
+  border: var(--hero-subtle-border);
+  padding: 14px 16px;
 }
 .income-label {
-  font-size: 12px;
-  color: #e7ecf5;
+  font-size: var(--text-sm);
+  color: #DCE4F2;
 }
 .income-amount {
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
   color: #ffc93e; /* saffron money moment */
 }
@@ -253,15 +236,17 @@ async function apply(): Promise<void> {
   flex-wrap: wrap;
 }
 .preset {
-  padding: 5px 12px;
-  border-radius: 12px;
-  background: var(--color-muted);
-  font-size: 11px;
+  min-height: 44px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .preset.active {
   background: var(--color-primary);
-  color: #fff;
-  font-weight: 600;
+  color: var(--color-onPrimary);
+  font-weight: 700;
 }
 .preset:disabled {
   opacity: 0.4;
@@ -269,81 +254,83 @@ async function apply(): Promise<void> {
 .preset-name {
   flex: 1;
   min-width: 0;
-  min-height: 28px;
-  padding: 0 10px;
+  min-height: 44px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  background: var(--color-surface);
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
-  font-size: 11px;
+  font-size: 16px;
 }
 .buckets {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .bucket {
   display: flex;
   align-items: center;
   gap: 6px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: 14px;
   padding: 6px 8px;
 }
 .bucket-target {
   flex: 1;
   min-width: 0;
+  min-height: 44px;
   border: none;
   background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 14px;
 }
 .bucket-mode {
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: 8px;
-  background: var(--color-muted);
-  font-size: 12px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  font-size: 13px;
 }
 .bucket-value {
-  width: 64px;
-  min-height: 32px;
+  width: 68px;
+  min-height: 44px;
   padding: 0 8px;
   border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-bg);
+  border-radius: 10px;
+  background: var(--surface-subtle);
   color: var(--color-text);
-  font-size: 12px;
+  font-size: 15px;
   text-align: right;
 }
 .bucket-amount {
   flex: 0 0 auto;
-  font-size: 10px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-accentText);
 }
 .bucket-remove {
-  min-width: 28px;
-  min-height: 28px;
+  min-width: 44px;
+  min-height: 44px;
   color: var(--color-textDim);
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .add-bucket {
-  min-height: 32px;
+  min-height: 44px;
   border: 1px dashed var(--color-border);
-  border-radius: 10px;
+  border-radius: 14px;
   color: var(--color-textDim);
-  font-size: 11px;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .left-free {
   display: flex;
   justify-content: space-between;
   border: 1px dashed var(--color-border);
-  border-radius: 10px;
-  padding: 9px 12px;
-  font-size: 11px;
+  border-radius: 14px;
+  padding: 10px 14px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
 .left-free.over {
@@ -353,7 +340,7 @@ async function apply(): Promise<void> {
 }
 .hint {
   margin: 0;
-  font-size: 9px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .actions {
@@ -362,19 +349,19 @@ async function apply(): Promise<void> {
 }
 .skip {
   flex: 1;
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .apply {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .apply:disabled {

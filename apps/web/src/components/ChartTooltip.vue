@@ -49,9 +49,10 @@ const caretPct = computed(() => Math.min(100, Math.max(0, props.xPct - leftPct.v
   text-align: center;
   padding: 5px 8px;
   border-radius: 8px;
-  background: #16213a; /* dark chip both themes, like the savings hero */
+  background: var(--tooltip-bg);
+  border: var(--tooltip-border);
   color: #e7ecf5;
-  font-size: 10px;
+  font-size: var(--text-xs);
   font-weight: 600;
   box-shadow: 0 4px 12px rgba(16, 23, 37, 0.28);
 }
@@ -63,7 +64,7 @@ const caretPct = computed(() => Math.min(100, Math.max(0, props.xPct - leftPct.v
   height: 0;
   border-left: 5px solid transparent;
   border-right: 5px solid transparent;
-  border-top: 5px solid #16213a;
+  border-top: 5px solid var(--tooltip-caret);
 }
 @keyframes tip-in {
   from {

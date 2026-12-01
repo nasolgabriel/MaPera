@@ -1,13 +1,8 @@
 <script setup lang="ts">
-// §6.3 Savings home (C1 wireframe): dark hero (total saved + this-month rate/level),
-// savings-account rows, goals (ring + ₱-to-go + projected date + add).
-// Investment rows (B8) add market value + returns + a "log value" control; the hero's
-// streak/milestone line (B12) links to the Growth screen, which holds the rate + level detail.
-// All money numbers come from the store's domain-wired computeds; the two domain helpers
-// imported here are pure lookups, not math done in the .vue (§4).
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
+import CategoryIcon from '../components/CategoryIcon.vue';
 import GoalRing from '../components/GoalRing.vue';
 import AddToGoalSheet from '../components/AddToGoalSheet.vue';
 import GoalEditorSheet from '../components/GoalEditorSheet.vue';
@@ -20,22 +15,29 @@ const store = useLedgerStore();
 const router = useRouter();
 
 const TYPE_LABEL: Record<Account['type'], string> = {
-  cash: 'cash', ewallet: 'e-wallet', bank: 'bank', investment: 'investment', credit_card: 'credit card',
+  cash: 'Cash',
+  ewallet: 'E-wallet',
+  bank: 'Bank',
+  investment: 'Investment',
+  credit_card: 'Credit card',
 };
 
-// ── display formatting only (§3: format at display time) ──
 function pesoWhole(centavos: number): string {
   const sign = centavos < 0 ? '−' : '';
   const abs = Math.abs(centavos);
-  const opts = abs % 100 === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const opts =
+    abs % 100 === 0
+      ? { maximumFractionDigits: 0 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
 }
 
 function balanceText(centavos: number): string {
-  return (centavos / 100).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const sign = centavos < 0 ? '−' : '';
+  const abs = Math.abs(centavos) / 100;
+  return `${sign}₱${abs.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 }
 
-/** 'YYYY-MM' → 'Nov 2026' (null → em dash). */
 function monthText(month: string | null): string {
   if (month === null) return '—';
   const [y, m] = month.split('-').map(Number);
@@ -48,19 +50,15 @@ function ordinal(day: number): string {
   return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`;
 }
 
-/** §6.3 auto-transfer badge — `auto ₱2,000 / 30th` from the B6 recurring engine, or null. */
 function autoBadge(accountId: string): string | null {
   const t = store.autoTransferByAccount.get(accountId);
   if (!t) return null;
-  return `auto ₱${(t.amount / 100).toLocaleString('en-PH', { maximumFractionDigits: 0 })} / ${ordinal(t.dueDay)}`;
+  return `Auto ₱${(t.amount / 100).toLocaleString('en-PH', { maximumFractionDigits: 0 })} / ${ordinal(t.dueDay)}`;
 }
 
-// ── B8 investment rows (§8.3 figures come pre-computed from the store; formatting only here) ──
 type InvestView = (typeof store)['investmentsView'][number];
-/** Investment §8.3 figures keyed by account id, for the row lookup. */
 const investByAccount = computed(() => new Map(store.investmentsView.map((i) => [i.account.id, i])));
 
-/** `▲ ₱1,200 · 10%` return label with a good/bad tone, or null before any value is logged. */
 function returnsLabel(inv: InvestView): { text: string; tone: 'good' | 'bad' } | null {
   if (inv.returns === null) return null;
   const up = inv.returns >= 0;
@@ -69,7 +67,6 @@ function returnsLabel(inv: InvestView): { text: string; tone: 'good' | 'bad' } |
   return { text: `${up ? '▲' : '▼'} ${pesoWhole(Math.abs(inv.returns))}${pctText}`, tone: up ? 'good' : 'bad' };
 }
 
-/** `+₱300 real gain this month` (period_growth, deposits netted out — invariant 10), or null. */
 function growthLabel(inv: InvestView): string | null {
   if (inv.periodGrowth === null) return null;
   const sign = inv.periodGrowth >= 0 ? '+' : '−';
@@ -89,11 +86,20 @@ function milestoneLabel(amount: number): string {
   return pesos >= 1000 ? `₱${pesos / 1000}k` : `₱${pesos}`;
 }
 
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase();
+}
+
 // ── sheets ──
 const addingTo = ref<Goal | null>(null);
 const editing = ref<Goal | null>(null);
 const creating = ref(false);
-const valuing = ref<Account | null>(null); // investment whose value is being logged (B8)
+const valuing = ref<Account | null>(null);
 
 function openValue(account: Account): void {
   valuing.value = account;
@@ -135,82 +141,102 @@ onMounted(async () => {
   <main class="screen">
     <h1 class="title">Savings</h1>
 
-    <!-- Hero: total saved (saffron) + this month's rate/level. Dark in both themes (C1). -->
+    <!-- Division 1: Total Savings Hero -->
     <section class="hero">
-      <span class="hero-label mono">total saved</span>
+      <span class="hero-label">Your total saved</span>
       <span class="hero-amount amount">{{ pesoWhole(store.totalSavedAmount) }}</span>
-      <button class="hero-growth mono" aria-label="Growth rewards" @click="router.push('/growth')">
+      <button type="button" class="hero-growth" aria-label="Growth rewards" @click="router.push('/growth')">
         <span>{{ growthLine }}</span>
-        <span class="hero-chevron" aria-hidden="true">›</span>
+        <span class="hero-growth-cta">
+          <span>Growth</span>
+          <CategoryIcon name="arrow-right" :size="15" :stroke-width="2" />
+        </span>
       </button>
     </section>
 
-    <!-- Savings-flagged accounts. Investment rows carry §8.3 returns + a "log value" control (B8). -->
-    <ul class="accounts">
-      <li
-        v-for="row in store.savingsAccountsView"
-        :key="row.account.id"
-        class="acct essence"
-        :style="essenceVars(row.account.essence_color)"
-      >
-        <div class="acct-top">
-          <div class="acct-info">
-            <div class="acct-name">{{ row.account.name }}</div>
-            <div class="acct-type mono">
-              {{ TYPE_LABEL[row.account.type] }}<template v-if="autoBadge(row.account.id)"> · <span class="auto-badge">{{ autoBadge(row.account.id) }}</span></template>
+    <!-- Division 2: Savings & Investment Accounts -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Accounts ({{ store.savingsAccountsView.length }})</h2>
+        <button type="button" class="ui-group-action" @click="router.push('/accounts')">
+          <span>Manage</span>
+          <CategoryIcon name="arrow-right" :size="14" :stroke-width="2" />
+        </button>
+      </div>
+
+      <ul class="accounts">
+        <li
+          v-for="row in store.savingsAccountsView"
+          :key="row.account.id"
+          class="acct essence ui-card"
+          :style="essenceVars(row.account.essence_color)"
+        >
+          <div class="acct-top">
+            <div class="acct-lead">
+              <span class="acct-avatar" aria-hidden="true">{{ initials(row.account.name) }}</span>
+              <div class="acct-info">
+                <div class="acct-name">{{ row.account.name }}</div>
+                <div class="acct-type">
+                  {{ TYPE_LABEL[row.account.type] }}<template v-if="autoBadge(row.account.id)"> · <span class="auto-badge">{{ autoBadge(row.account.id) }}</span></template>
+                </div>
+              </div>
+            </div>
+            <div class="acct-balance amount">
+              {{ balanceText(row.balance) }}
             </div>
           </div>
-          <div class="acct-balance">
-            {{ balanceText(row.balance) }}
-          </div>
-        </div>
 
-        <!-- B8: value logging + returns, only for investment accounts. -->
-        <div v-if="investByAccount.get(row.account.id)" class="invest">
-          <span v-if="investByAccount.get(row.account.id)!.marketValue !== null" class="invest-figs mono">
-            <span>market {{ balanceText(investByAccount.get(row.account.id)!.marketValue!) }}</span>
-            <template v-if="returnsLabel(investByAccount.get(row.account.id)!)">
-              <span class="ret" :class="returnsLabel(investByAccount.get(row.account.id)!)!.tone">
-                {{ returnsLabel(investByAccount.get(row.account.id)!)!.text }}
+          <div v-if="investByAccount.get(row.account.id)" class="invest">
+            <span v-if="investByAccount.get(row.account.id)!.marketValue !== null" class="invest-figs">
+              <span>market <strong class="mono">{{ balanceText(investByAccount.get(row.account.id)!.marketValue!) }}</strong></span>
+              <template v-if="returnsLabel(investByAccount.get(row.account.id)!)">
+                <span class="ret mono" :class="returnsLabel(investByAccount.get(row.account.id)!)!.tone">
+                  {{ returnsLabel(investByAccount.get(row.account.id)!)!.text }}
+                </span>
+              </template>
+              <span v-if="growthLabel(investByAccount.get(row.account.id)!)" class="growth mono">
+                {{ growthLabel(investByAccount.get(row.account.id)!) }}
               </span>
-            </template>
-            <span v-if="growthLabel(investByAccount.get(row.account.id)!)" class="growth">
-              {{ growthLabel(investByAccount.get(row.account.id)!) }}
             </span>
-          </span>
-          <span v-else class="invest-figs mono empty-value">no value logged yet</span>
-          <button class="log-value" @click="openValue(row.account)">
-            {{ investByAccount.get(row.account.id)!.marketValue !== null ? 'update value' : 'log value' }}
-          </button>
-        </div>
-      </li>
-      <li v-if="store.savingsAccountsView.length === 0" class="empty">
-        No savings accounts yet.
-      </li>
-    </ul>
+            <span v-else class="invest-figs empty-value">No market value logged yet</span>
+            <button type="button" class="log-value" @click="openValue(row.account)">
+              {{ investByAccount.get(row.account.id)!.marketValue !== null ? 'update value' : 'log value' }}
+            </button>
+          </div>
+        </li>
 
-    <!-- Goals -->
-    <div class="goals-head">
-      <span class="section-label mono">goals</span>
-      <button class="new-goal" @click="openCreate">+ New goal</button>
-    </div>
-    <ul class="goals">
-      <li v-for="g in store.goals" :key="g.id" class="goal">
-        <button class="goal-main" :aria-label="`Edit ${g.name}`" @click="openEdit(g)">
-          <GoalRing :fraction="goalFraction(g)" :size="44" />
-          <span class="goal-text">
-            <span class="goal-name">{{ g.name }}</span>
-            <span class="goal-meta mono">
-              {{ pesoWhole(goalToGo(g)) }} to go · est. {{ monthText(store.goalProjections.get(g.id) ?? null) }}
+        <li v-if="store.savingsAccountsView.length === 0" class="empty-acct ui-card">
+          <span>No savings accounts yet.</span>
+          <button type="button" class="acct-link" @click="router.push('/accounts')">Add savings account</button>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Division 3: Savings Goals -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Goals ({{ store.goals.length }})</h2>
+        <button type="button" class="ui-group-action new-goal" @click="openCreate">+ New goal</button>
+      </div>
+
+      <ul class="goals">
+        <li v-for="g in store.goals" :key="g.id" class="goal ui-card">
+          <button type="button" class="goal-main" :aria-label="`Edit ${g.name}`" @click="openEdit(g)">
+            <GoalRing :fraction="goalFraction(g)" :size="46" />
+            <span class="goal-text">
+              <span class="goal-name">{{ g.name }}</span>
+              <span class="goal-meta">
+                <span class="mono">{{ pesoWhole(goalToGo(g)) }}</span> to go · Est. {{ monthText(store.goalProjections.get(g.id) ?? null) }}
+              </span>
             </span>
-          </span>
-        </button>
-        <button class="goal-add" :aria-label="`Add to ${g.name}`" @click="openAdd(g)">+ add</button>
-      </li>
-      <li v-if="store.goals.length === 0" class="empty">
-        No goals yet — tap “+ New goal”.
-      </li>
-    </ul>
+          </button>
+          <button type="button" class="goal-add" :aria-label="`Add to ${g.name}`" @click="openAdd(g)">+ add</button>
+        </li>
+        <li v-if="store.goals.length === 0" class="empty ui-card">
+          No goals yet — tap “+ New goal” to start saving toward a target.
+        </li>
+      </ul>
+    </section>
 
     <AddToGoalSheet
       v-if="addingTo"
@@ -239,50 +265,66 @@ onMounted(async () => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  /* clear the fixed 64px hub button + safe area, like BudgetScreen */
-  padding: 12px 16px calc(104px + var(--safe-bottom));
+  padding: 14px 16px calc(108px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
 }
+
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-xl);
   font-weight: 800;
+  letter-spacing: -0.02em;
 }
+
 .hero {
-  border-radius: 12px;
-  background: #16213a; /* dark card both themes (C1, matches PaydaySplitSheet) */
-  padding: 14px;
+  border-radius: 20px;
+  background: var(--hero-bg);
+  border: var(--hero-border);
+  padding: 18px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
+  box-shadow: var(--shadow-card);
 }
+
 .hero-label {
-  font-size: 9px;
-  color: #8b97ad;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: #93A1B8;
 }
+
 .hero-amount {
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 800;
-  color: #ffc93e; /* saffron money moment (§5) */
+  letter-spacing: -0.02em;
+  color: #FFC93E;
 }
+
 .hero-growth {
-  min-height: 0;
-  padding: 2px 0 0;
+  margin-top: 8px;
+  padding-top: 10px;
+  min-height: 36px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: transparent;
   text-align: left;
-  font-size: 9px;
-  color: #b7c2d6;
+  font-size: var(--text-sm);
+  color: #DCE4F2;
 }
-.hero-chevron {
-  font-size: 14px;
-  color: #8b97ad;
+
+.hero-growth-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #FFC93E;
+  font-weight: 700;
+  flex: none;
 }
+
 .accounts,
 .goals {
   list-style: none;
@@ -290,149 +332,187 @@ onMounted(async () => {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
+
 .acct {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  border: 1px solid var(--color-border);
-  border-left: 4px solid var(--essence);
-  border-radius: 10px;
-  padding: 9px 12px;
+  gap: 12px;
+  padding: 15px 16px;
 }
+
 .acct-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 12px;
 }
+
+.acct-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.acct-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--essence);
+  color: #FFFFFF;
+  font-size: var(--text-xs);
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.acct-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .acct-name {
-  font-size: 12px;
+  font-size: var(--text-md);
   font-weight: 700;
+  color: var(--color-text);
 }
+
 .acct-type {
-  font-size: 9px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .auto-badge {
-  color: var(--color-accentText); /* saffron-dark: a money moment (§5) */
+  color: var(--color-accentText);
+  font-weight: 600;
 }
+
 .acct-balance {
-  font-family: 'Spline Sans Mono', monospace;
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--essence);
+  color: var(--color-text);
+  flex: none;
 }
+
 .invest {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--color-border);
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider-subtle);
 }
+
 .invest-figs {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 8px;
-  font-size: 9px;
+  gap: 4px 10px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
   min-width: 0;
 }
+
+.invest-figs strong {
+  color: var(--color-text);
+}
+
 .ret {
   font-weight: 700;
 }
+
 .ret.good {
-  color: var(--color-accentText); /* a gain is a money moment (§5) */
+  color: var(--color-success);
 }
+
 .ret.bad {
-  color: #b3282d;
+  color: var(--color-danger);
 }
+
 .growth {
   color: var(--color-textDim);
 }
+
 .empty-value {
   font-style: italic;
 }
-.log-value {
+
+.log-value,
+.acct-link {
   flex: none;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
-  background: var(--color-muted);
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
   color: var(--color-primary);
-  font-size: 10px;
+  font-size: var(--text-sm);
   font-weight: 700;
   white-space: nowrap;
 }
-.goals-head {
+
+.empty-acct {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  margin-top: 2px;
-}
-.section-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-base);
   color: var(--color-textDim);
 }
-.new-goal {
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 12px;
-  background: var(--color-muted);
-  color: var(--color-primary);
-  font-size: 11px;
-  font-weight: 700;
-}
+
 .goal {
   display: flex;
   align-items: center;
-  gap: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 9px 12px;
+  gap: 12px;
+  padding: 14px 16px;
 }
+
 .goal-main {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: transparent;
+  gap: 12px;
   text-align: left;
 }
+
 .goal-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
+
 .goal-name {
-  font-size: 12px;
+  font-size: var(--text-md);
   font-weight: 700;
   color: var(--color-text);
 }
+
 .goal-meta {
-  font-size: 9px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .goal-add {
   flex: none;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 18px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 11px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-sm);
   font-weight: 700;
 }
+
 .empty {
-  padding: 12px 2px;
-  font-size: 13px;
+  font-size: var(--text-base);
   color: var(--color-textDim);
 }
 </style>

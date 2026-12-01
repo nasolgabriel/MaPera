@@ -15,7 +15,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ logDue: [id: string]; close: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('close'));
 
 const KIND_LABEL: Record<DueRow['kind'], string> = {
   subscription: 'subscription', loan: 'loan', bill: 'bill', transfer: 'transfer',
@@ -56,11 +56,11 @@ const diffNote = (): string | null => {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" aria-label="Monthly dues">
-      <!-- Dark hero (both themes) — due this month + still due. -->
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" aria-label="Monthly dues">
+      <!-- Monthly dues summary and remaining balance -->
       <div class="hero">
-        <span class="hero-label mono">due this month · {{ monthName(month) }}</span>
+        <span class="hero-label">Due this month · {{ monthName(month) }}</span>
         <span class="hero-amount amount">{{ pesoWhole(total) }}</span>
         <span class="hero-sub mono">{{ pesoWhole(stillDue) }} still due</span>
       </div>
@@ -84,13 +84,13 @@ const diffNote = (): string | null => {
 
       <div class="next">
         <div class="next-head">
-          <span class="next-label mono">Next month</span>
+          <span class="next-label">Next month</span>
           <span class="next-amount mono">{{ pesoWhole(nextMonth.total) }}</span>
         </div>
         <span v-if="diffNote()" class="next-diff mono">{{ diffNote() }}</span>
       </div>
 
-      <p class="foot mono">no charts · paid ✓ = the real logged transaction, never double-counted.</p>
+      <p class="foot">Marking a due paid logs the transaction once and updates your budget.</p>
 
       <button class="close" @click="emit('close')">Close</button>
     </section>
@@ -98,47 +98,28 @@ const diffNote = (): string | null => {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .hero {
-  border-radius: 12px;
-  background: #16213a; /* dark card both themes (matches Savings hero / PaydaySplitSheet) */
-  padding: 14px;
+  border-radius: 18px;
+  background: var(--hero-subtle-bg);
+  border: var(--hero-subtle-border);
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 .hero-label {
-  font-size: 9px;
-  color: #8b97ad;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: #93A1B8;
 }
 .hero-amount {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 800;
   color: #ffc93e; /* saffron money moment (§5) */
 }
 .hero-sub {
-  font-size: 10px;
-  color: #b7c2d6;
+  font-size: var(--text-sm);
+  color: #DCE4F2;
 }
 .rows {
   list-style: none;
@@ -151,8 +132,8 @@ const diffNote = (): string | null => {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 10px 2px;
-  border-bottom: 1px solid var(--color-muted);
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--divider-subtle);
 }
 .row-info {
   flex: 1;
@@ -162,16 +143,16 @@ const diffNote = (): string | null => {
   gap: 2px;
 }
 .row-name {
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 700;
   color: var(--color-text);
 }
 .row-sub {
-  font-size: 9px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .row-amount {
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-text);
@@ -180,31 +161,31 @@ const diffNote = (): string | null => {
   flex: none;
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: #0d7a3f;
-  color: #fff;
+  background: var(--color-success);
+  color: #FFFFFF;
 }
 .log-it {
   flex: none;
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: 15px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 11px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 .empty {
   padding: 12px 2px;
-  font-size: 13px;
+  font-size: var(--text-base);
   color: var(--color-textDim);
 }
 .next {
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  padding: 12px 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -215,30 +196,30 @@ const diffNote = (): string | null => {
   align-items: baseline;
 }
 .next-label {
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-textDim);
 }
 .next-amount {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-text);
 }
 .next-diff {
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--color-accentText);
 }
 .foot {
   margin: 0;
-  font-size: 9px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .close {
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 </style>
