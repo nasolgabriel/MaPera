@@ -39,6 +39,12 @@ import { cardHealth } from '../domain/credit';
 import { touchSavedItem } from '../domain/savedItems';
 import { discountSaved } from '../domain/discounts';
 import {
+  buildBackupPayload,
+  transactionsToCsv,
+  type BackupPayload,
+  type LedgerSnapshot,
+} from '../domain/backup';
+import {
   milestones, streak, streakBars, sweepOffer as offerSweep, sweptWeekKeys, visibleMilestones,
 } from '../domain/gamification';
 import type { DiscountRule, DiscountRuleSet } from '../domain/discounts';
@@ -442,6 +448,12 @@ export const useLedgerStore = defineStore('ledger', () => {
     await refreshTransactions(db);
   }
 
+  async function restoreTransaction(txn: Transaction): Promise<void> {
+    const db = await getDb();
+    await createTransactionsRepo(db).create(txn);
+    await refreshTransactions(db);
+  }
+
   /** §6.1 month switcher: moves the visible month and reloads its caps. */
   async function setMonth(next: string): Promise<void> {
     month.value = next;
@@ -710,6 +722,86 @@ export const useLedgerStore = defineStore('ledger', () => {
     recurring.value = await repo.list();
   }
 
+  async function exportBackupJson(exportedAt = new Date().toISOString()): Promise<string> {
+    const db = await getDb();
+    const snapshot: LedgerSnapshot = {
+      accounts: await createAccountsRepo(db).list(),
+      categories: await createCategoriesRepo(db).list(),
+      transactions: await createTransactionsRepo(db).list(),
+      budgets: await createBudgetsRepo(db).list(),
+      goals: await createGoalsRepo(db).list(),
+      recurring: await createRecurringRepo(db).list(),
+      saved_items: await createSavedItemsRepo(db).list(),
+      split_presets: await createSplitPresetsRepo(db).list(),
+      investment_values: await createInvestmentValuesRepo(db).list(),
+      discount_logs: await createDiscountLogsRepo(db).list(),
+      sweeps: await createSweepsRepo(db).list(),
+    };
+    return JSON.stringify(buildBackupPayload(snapshot, exportedAt), null, 2);
+  }
+
+  async function exportTransactionsCsv(): Promise<string> {
+    if (!loaded.value) await load();
+    return transactionsToCsv(transactions.value, accounts.value, categories.value);
+  }
+
+  async function restoreBackup(payload: BackupPayload): Promise<void> {
+    const db = await getDb();
+    const t = payload.tables;
+
+    const clearOrder = [
+      'sweeps',
+      'discount_logs',
+      'investment_values',
+      'transactions',
+      'budgets',
+      'goals',
+      'recurring',
+      'saved_items',
+      'split_presets',
+      'categories',
+      'accounts',
+    ] as const;
+    for (const table of clearOrder) {
+      await db.run(`DELETE FROM ${table}`);
+    }
+
+    const accountsRepo = createAccountsRepo(db);
+    for (const row of t.accounts) await accountsRepo.create(row);
+
+    const categoriesRepo = createCategoriesRepo(db);
+    for (const row of t.categories) await categoriesRepo.create(row);
+
+    const presetsRepo = createSplitPresetsRepo(db);
+    for (const row of t.split_presets) await presetsRepo.create(row);
+
+    const savedItemsRepo = createSavedItemsRepo(db);
+    for (const row of t.saved_items) await savedItemsRepo.create(row);
+
+    const recurringRepo = createRecurringRepo(db);
+    for (const row of t.recurring) await recurringRepo.create(row);
+
+    const goalsRepo = createGoalsRepo(db);
+    for (const row of t.goals) await goalsRepo.create(row);
+
+    const budgetsRepo = createBudgetsRepo(db);
+    for (const row of t.budgets) await budgetsRepo.create(row);
+
+    const transactionsRepo = createTransactionsRepo(db);
+    for (const row of t.transactions) await transactionsRepo.create(row);
+
+    const investmentRepo = createInvestmentValuesRepo(db);
+    for (const row of t.investment_values) await investmentRepo.create(row);
+
+    const discountRepo = createDiscountLogsRepo(db);
+    for (const row of t.discount_logs) await discountRepo.create(row);
+
+    const sweepsRepo = createSweepsRepo(db);
+    for (const row of t.sweeps) await sweepsRepo.create(row);
+
+    await load();
+  }
+
   return {
     accounts, categories, transactions, budgets, presets, goals, recurring, investmentValues, savedItems, discountLogs, discountRules, discountRulesVersion, sweeps, month, today, liveMonth, recent, hubGauge, loaded,
     accountBalances, spendSlices, capTotal, remainingBudget,
@@ -722,10 +814,10 @@ export const useLedgerStore = defineStore('ledger', () => {
     savingsTrendChange, expenseTrendChange, netTrendChange, savingsRateDelta, spendVsBudget,
     discountSavedThisYear, accountGrowth,
     savingStreak, streakWeekBars, milestoneRows, nextMilestone, underBudgetSweep,
-    load, refreshToday, addTransaction, updateTransaction, deleteTransaction, setMonth,
+    load, refreshToday, addTransaction, updateTransaction, deleteTransaction, restoreTransaction, setMonth,
     setCap, applySplit, savePreset, deletePreset,
     addToGoal, saveGoal, deleteGoal, logInvestmentValue, runRecurring, logDue,
     saveSavedItem, deleteSavedItem, recordSavedItemUse, logDiscountedFare, sweepUnderBudget,
-    saveAccount,
+    saveAccount, exportBackupJson, exportTransactionsCsv, restoreBackup,
   };
 });

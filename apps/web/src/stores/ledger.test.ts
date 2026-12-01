@@ -1117,3 +1117,65 @@ describe('accounts + essence colors (B13)', () => {
     expect(liveBefore - liveAfter).toBe(150000);
   });
 });
+
+describe('backup and CSV export (C3 · invariant 4)', () => {
+  it('exports all tables and restores cleanly with derived stats recomputed', async () => {
+    const store = useLedgerStore();
+    await store.load();
+    await store.addTransaction({
+      amount: 50000, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: 'cat-food', date: '2026-07-12', note: 'Backup marker',
+    });
+    const savedRemaining = store.remainingBudget;
+    const raw = await store.exportBackupJson('2026-07-21T08:00:00.000Z');
+    const parsed = JSON.parse(raw);
+
+    await store.addTransaction({
+      amount: 100000, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: 'cat-food', date: '2026-07-13', note: 'Post-backup spend',
+    });
+    expect(store.remainingBudget).toBe(savedRemaining - 100000);
+
+    await store.restoreBackup(parsed);
+    expect(store.remainingBudget).toBe(savedRemaining);
+    expect(store.transactions.some((t) => t.note === 'Backup marker')).toBe(true);
+    expect(store.transactions.some((t) => t.note === 'Post-backup spend')).toBe(false);
+
+    const csv = await store.exportTransactionsCsv();
+    expect(csv).toContain('Backup marker');
+    expect(csv).toContain('500.00,50000');
+  });
+});
+
+describe('restoreTransaction', () => {
+  it('restores a deleted transaction and recomputes account balance and remainingBudget', async () => {
+    const store = useLedgerStore();
+    await store.load();
+    const initialBudget = store.remainingBudget;
+    const cashId = 'acc-cash';
+    const initialCash = store.accountBalances.get(cashId) ?? 0;
+
+    const created = await store.addTransaction({
+      amount: 25000,
+      kind: 'expense',
+      account_id: cashId,
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-07-15',
+      note: 'Undo check',
+    });
+
+    expect(store.remainingBudget).toBe(initialBudget - 25000);
+    expect(store.accountBalances.get(cashId)).toBe(initialCash - 25000);
+
+    await store.deleteTransaction(created.id);
+    expect(store.transactions.some((t) => t.id === created.id)).toBe(false);
+    expect(store.remainingBudget).toBe(initialBudget);
+    expect(store.accountBalances.get(cashId)).toBe(initialCash);
+
+    await store.restoreTransaction(created);
+    expect(store.transactions.some((t) => t.id === created.id)).toBe(true);
+    expect(store.remainingBudget).toBe(initialBudget - 25000);
+    expect(store.accountBalances.get(cashId)).toBe(initialCash - 25000);
+  });
+});
