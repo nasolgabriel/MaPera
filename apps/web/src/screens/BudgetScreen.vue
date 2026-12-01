@@ -1,10 +1,10 @@
 <script setup lang="ts">
-// Budget home — wireframes A1 (donut + legend + chips + recents + graph peek),
-// A1b (month banner calendar) and A1c (sticky condensed header + expanded graph).
-// Dues card is B6. All money numbers come from the store's domain-wired computeds.
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
+import { useThemeStore } from '../stores/theme';
+import { registerDismiss } from '../composables/useSheetGuard';
+import CategoryIcon from '../components/CategoryIcon.vue';
 import DonutChart from '../components/DonutChart.vue';
 import DuesCard from '../components/DuesCard.vue';
 import DuesSheet from '../components/DuesSheet.vue';
@@ -13,22 +13,32 @@ import SpendGraph from '../components/SpendGraph.vue';
 import { hasFailingCheck } from '../domain/credit';
 import { essenceVars } from '../theme/essence';
 import type { DonutSlice } from '../components/DonutChart.vue';
-import type { Transaction } from '../db/repositories/types';
+import type { Account, Transaction } from '../db/repositories/types';
 
 const router = useRouter();
 const store = useLedgerStore();
+const theme = useThemeStore();
 
-// Navy shade ramp for slices (wireframe A1); gray = uncategorized; saffron stays a money moment.
-const SLICE_COLORS = ['#1E3A6E', '#46689C', '#7FA3E0', '#9DB9E7', '#B7C9E8', '#CEDAF0'];
-const UNCATEGORIZED_COLOR = '#A3ACBD';
-const UNSPENT_COLOR = '#E6EAF1';
+const SLICE_COLORS_LIGHT = ['#1E3A6E', '#46689C', '#7FA3E0', '#9DB9E7', '#B7C9E8', '#CEDAF0'];
+const SLICE_COLORS_DARK = ['#8AB0EE', '#5C7CB8', '#4A6396', '#3B5480', '#2E3F63', '#24324F'];
+const sliceColors = computed(() => (theme.resolved === 'dark' ? SLICE_COLORS_DARK : SLICE_COLORS_LIGHT));
+const uncategorizedColor = computed(() => (theme.resolved === 'dark' ? '#5A6885' : '#94A3B8'));
+const unspentColor = computed(() => (theme.resolved === 'dark' ? '#24324E' : '#E8EDF5'));
 const UNCAT_KEY = '__uncategorized__';
 
+const TYPE_SHORT: Record<Account['type'], string> = {
+  cash: 'Cash',
+  ewallet: 'E-wallet',
+  bank: 'Bank',
+  investment: 'Invest',
+  credit_card: 'Card',
+};
+
 const categoryName = computed(() => new Map(store.categories.map((c) => [c.id, c.name])));
+const categoryIcon = computed(() => new Map(store.categories.map((c) => [c.id, c.icon])));
 const accountName = computed(() => new Map(store.accounts.map((a) => [a.id, a.name])));
 const activeAccounts = computed(() => store.accounts.filter((a) => !a.archived));
 
-/** §7.8: a credit-card chip opens the card-health screen, and tints red when a check is red. */
 function cardAlert(accountId: string): boolean {
   const health = store.cardHealthByAccount.get(accountId);
   return health !== undefined && hasFailingCheck(health);
@@ -48,12 +58,17 @@ function shiftMonth(delta: number): void {
   void store.setMonth(next);
 }
 
-// Ring composition (geometry only — amounts come from store.spendSlices/capTotal).
-// Total ring = max(Σ cap, Σ spend) so the track remainder = unspent budget.
 const totalSpent = computed(() => store.spendSlices.reduce((sum, s) => sum + s.amount, 0));
 
+const spentPctLabel = computed(() => {
+  if (store.capTotal <= 0) return null;
+  return `${Math.round((totalSpent.value / store.capTotal) * 100)}%`;
+});
+
 function sliceColor(categoryId: string | null, index: number): string {
-  return categoryId === null ? UNCATEGORIZED_COLOR : SLICE_COLORS[index % SLICE_COLORS.length]!;
+  return categoryId === null
+    ? uncategorizedColor.value
+    : sliceColors.value[index % sliceColors.value.length]!;
 }
 
 function sliceName(categoryId: string | null): string {
@@ -71,46 +86,73 @@ const donutSlices = computed<DonutSlice[]>(() => {
   }));
 });
 
-/** A1 legend: one swatch per slice, plus Unspent while the ring still has track showing. */
-const legend = computed(() => {
-  const items = store.spendSlices.map((s, i) => ({
+const legend = computed(() =>
+  store.spendSlices.map((s, i) => ({
     key: s.category_id ?? UNCAT_KEY,
+    id: s.category_id,
     name: sliceName(s.category_id),
+    amount: pesoCompact(s.amount),
     color: sliceColor(s.category_id, i),
-  }));
-  if (store.capTotal > totalSpent.value) items.push({ key: '__unspent__', name: 'Unspent', color: UNSPENT_COLOR });
-  return items;
-});
+  })),
+);
 
-/** Colour dot on a recents row — same ramp as the donut so rows read against slices. */
-const categoryColor = computed(() => {
-  const map = new Map<string, string>();
-  store.spendSlices.forEach((s, i) => {
-    if (s.category_id !== null) map.set(s.category_id, SLICE_COLORS[i % SLICE_COLORS.length]!);
-  });
-  return map;
-});
-
-// ── display formatting only (§3: format at display time) ──
 function pesoWhole(centavos: number): string {
   const sign = centavos < 0 ? '−' : '';
   const abs = Math.abs(centavos);
-  const opts = abs % 100 === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const opts =
+    abs % 100 === 0
+      ? { maximumFractionDigits: 0 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
 }
 
+function pesoCompact(centavos: number): string {
+  const pesos = Math.abs(centavos) / 100;
+  if (pesos >= 1000) {
+    const k = pesos / 1000;
+    return `₱${k.toFixed(k % 1 === 0 ? 0 : 1)}k`;
+  }
+  return `₱${Math.round(pesos)}`;
+}
+
+function accountBalanceText(accountId: string): string {
+  const c = store.accountBalances.get(accountId) ?? 0;
+  const sign = c < 0 ? '−' : '';
+  const abs = Math.abs(c) / 100;
+  return `${sign}₱${abs.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
 function rowAmount(t: Transaction): string {
-  const n = (t.amount / 100).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  if (t.kind === 'expense') return `−${n}`;
-  if (t.kind === 'income') return `+${n}`;
-  return n;
+  const n = (t.amount / 100).toLocaleString('en-PH', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (t.kind === 'expense') return `−₱${n}`;
+  if (t.kind === 'income') return `+₱${n}`;
+  return `₱${n}`;
 }
 
 function rowTitle(t: Transaction): string {
   if (t.note) return t.note;
-  if (t.kind === 'transfer') return `→ ${accountName.value.get(t.to_account_id ?? '') ?? 'transfer'}`;
+  if (t.kind === 'transfer') return `Transfer to ${accountName.value.get(t.to_account_id ?? '') ?? 'account'}`;
   if (t.category_id) return categoryName.value.get(t.category_id) ?? 'Transaction';
   return t.kind === 'income' ? 'Income' : 'Expense';
+}
+
+function rowSubline(t: Transaction): string {
+  const from = accountName.value.get(t.account_id) ?? 'Account';
+  if (t.kind === 'transfer') {
+    const to = accountName.value.get(t.to_account_id ?? '') ?? 'Savings';
+    return `${from} → ${to}`;
+  }
+  const cat = t.category_id ? categoryName.value.get(t.category_id) : null;
+  return cat ? `${cat} · ${from}` : from;
+}
+
+function rowIcon(t: Transaction): string {
+  if (t.kind === 'transfer') return 'transfer';
+  if (t.category_id) return categoryIcon.value.get(t.category_id) ?? 'tag';
+  return t.kind === 'income' ? 'briefcase' : 'receipt';
 }
 
 function shortDate(iso: string): string {
@@ -118,11 +160,11 @@ function shortDate(iso: string): string {
   return new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
 }
 
-// ── §7.5 dues card + breakdown sheet ──
+// ── Dues sheet ──
 const duesOpen = ref(false);
 const duesPaidCount = computed(() => store.duesRows.filter((r) => r.paid).length);
 
-// ── A1b month banner ──
+// ── Month calendar banner ──
 const bannerOpen = ref(false);
 const selectedDay = ref<string | null>(null);
 
@@ -133,7 +175,7 @@ function toggleBanner(): void {
 
 function onDaySelect(date: string): void {
   if (selectedDay.value !== date) {
-    selectedDay.value = date; // first tap picks, the sheet's button (or a second tap) applies
+    selectedDay.value = date;
     return;
   }
   filter.value = { kind: 'day', date };
@@ -155,27 +197,13 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') bannerOpen.value = false;
 }
 
-// ── A1c: condense the month row into a sticky bar + expand the graph once scrolled ──
-const scrolled = ref(false);
-const graphVisible = ref(false);
-/** Tapping the peek strip opens the chart too — on a short month the page may never scroll. */
-const graphTapped = ref(false);
-const graphExpanded = computed(() => graphTapped.value || (scrolled.value && graphVisible.value));
-const headerSentinel = ref<HTMLElement | null>(null);
-const graphSentinel = ref<HTMLElement | null>(null);
-let headerObserver: IntersectionObserver | null = null;
-let graphObserver: IntersectionObserver | null = null;
-
-function observe(target: HTMLElement, onChange: (visible: boolean) => void): IntersectionObserver | null {
-  if (typeof IntersectionObserver === 'undefined') return null; // jsdom / old WebViews
-  const observer = new IntersectionObserver(([entry]) => onChange(entry?.isIntersecting ?? false));
-  observer.observe(target);
-  return observer;
-}
-
-// ── slice / day filter (§6.1) ──
+// ── Filter ──
 type Filter = { kind: 'category'; id: string | null } | { kind: 'day'; date: string };
 const filter = ref<Filter | null>(null);
+
+function isCategoryFiltered(id: string | null): boolean {
+  return filter.value?.kind === 'category' && filter.value.id === id;
+}
 
 function onSliceSelect(key: string): void {
   const id = key === UNCAT_KEY ? null : key;
@@ -200,13 +228,24 @@ const visibleTxns = computed<Transaction[]>(() => {
   );
 });
 
-// ── recents: swipe-left reveals Delete, tap edits ──
-const REVEAL = 88; // px of delete button exposed
+// ── Swipe-to-delete ──
+const REVEAL = 88;
 const openId = ref<string | null>(null);
 const dragId = ref<string | null>(null);
 const dragDx = ref(0);
 let startX = 0;
+let startY = 0;
+let axisLocked: 'none' | 'x' | 'y' = 'none';
 let dragged = false;
+
+const undoTxn = ref<Transaction | null>(null);
+let undoTimer: number | undefined;
+let unregisterBannerDismiss: (() => void) | null = null;
+
+watch(bannerOpen, (open) => {
+  unregisterBannerDismiss?.();
+  unregisterBannerDismiss = open ? registerDismiss(() => { bannerOpen.value = false; }) : null;
+});
 
 function rowOffset(id: string): number {
   const base = openId.value === id ? -REVEAL : 0;
@@ -218,26 +257,49 @@ function onRowPointerDown(e: PointerEvent, id: string): void {
   dragId.value = id;
   dragDx.value = 0;
   startX = e.clientX;
+  startY = e.clientY;
+  axisLocked = 'none';
   dragged = false;
-  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
 }
 
 function onRowPointerMove(e: PointerEvent): void {
-  if (dragId.value === null) return;
+  if (dragId.value === null || axisLocked === 'y') return;
   const dx = e.clientX - startX;
-  if (Math.abs(dx) > 8) dragged = true;
+  const dy = e.clientY - startY;
+  if (axisLocked === 'none') {
+    if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
+      axisLocked = 'y';
+      dragId.value = null;
+      dragDx.value = 0;
+      return;
+    }
+    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+      axisLocked = 'x';
+      dragged = true;
+      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    } else {
+      return;
+    }
+  }
   dragDx.value = dx;
+}
+
+function resetRowDrag(): void {
+  dragId.value = null;
+  dragDx.value = 0;
+  axisLocked = 'none';
 }
 
 function onRowPointerUp(id: string): void {
   if (dragId.value === null) return;
-  openId.value = rowOffset(id) < -REVEAL / 2 ? id : null;
-  dragId.value = null;
-  dragDx.value = 0;
+  if (axisLocked === 'x') {
+    openId.value = rowOffset(id) < -REVEAL / 2 ? id : null;
+  }
+  resetRowDrag();
 }
 
 function onRowClick(id: string): void {
-  if (dragged) return; // swipe, not a tap
+  if (dragged) return;
   if (openId.value !== null) {
     openId.value = null;
     return;
@@ -247,73 +309,64 @@ function onRowClick(id: string): void {
 
 async function remove(id: string): Promise<void> {
   openId.value = null;
+  const target = store.transactions.find((t) => t.id === id) ?? null;
   await store.deleteTransaction(id);
+  if (target === null) return;
+  undoTxn.value = target;
+  if (undoTimer !== undefined) window.clearTimeout(undoTimer);
+  undoTimer = window.setTimeout(() => {
+    undoTxn.value = null;
+    undoTimer = undefined;
+  }, 4000);
+}
+
+async function undoRemove(): Promise<void> {
+  const txn = undoTxn.value;
+  if (txn === null) return;
+  if (undoTimer !== undefined) {
+    window.clearTimeout(undoTimer);
+    undoTimer = undefined;
+  }
+  undoTxn.value = null;
+  await store.restoreTransaction(txn);
 }
 
 onMounted(async () => {
   document.addEventListener('pointerdown', onDocumentPointerDown);
   document.addEventListener('keydown', onKeydown);
-  if (headerSentinel.value) headerObserver = observe(headerSentinel.value, (v) => (scrolled.value = !v));
-  if (graphSentinel.value) graphObserver = observe(graphSentinel.value, (v) => (graphVisible.value = v));
   if (!store.loaded) await store.load();
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocumentPointerDown);
   document.removeEventListener('keydown', onKeydown);
-  headerObserver?.disconnect();
-  graphObserver?.disconnect();
+  unregisterBannerDismiss?.();
+  if (undoTimer !== undefined) window.clearTimeout(undoTimer);
 });
 </script>
 
 <template>
   <main class="screen">
-    <header :class="['top', { condensed: scrolled }]">
+    <!-- Sticky Header: Month Switcher + Explicit Caps Action -->
+    <header class="top">
       <div class="month-nav">
-        <button class="month-arrow" aria-label="Previous month" @click="shiftMonth(-1)">‹</button>
+        <button class="month-arrow" type="button" aria-label="Previous month" @click="shiftMonth(-1)">‹</button>
         <div class="chip-wrap" @pointerdown.stop>
           <button
+            type="button"
             class="month-chip"
             :class="{ open: bannerOpen }"
             :aria-expanded="bannerOpen"
             aria-label="Open month calendar"
             @click="toggleBanner"
           >
-            <svg
-              width="13"
-              height="13"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.9"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="4" width="18" height="18" rx="2" />
-              <path d="M16 2v4M8 2v4M3 10h18" />
-            </svg>
+            <CategoryIcon name="calendar" :size="15" :stroke-width="1.9" />
             <span class="month-label">{{ monthLabel }}</span>
-            <svg
-              v-if="bannerOpen"
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M18 15l-6-6-6 6" />
-            </svg>
           </button>
         </div>
-        <button class="month-arrow" aria-label="Next month" @click="shiftMonth(1)">›</button>
+        <button class="month-arrow" type="button" aria-label="Next month" @click="shiftMonth(1)">›</button>
       </div>
 
-      <!-- Anchored to the header, NOT to the chip: A1b spans the full screen width. -->
       <MonthBanner
         v-if="bannerOpen"
         :cells="store.monthCells"
@@ -324,157 +377,175 @@ onBeforeUnmount(() => {
         @dismiss="bannerOpen = false"
       />
 
-      <span v-if="scrolled && store.capTotal > 0" class="condensed-remaining mono">
-        {{ pesoWhole(store.remainingBudget) }} left
-      </span>
-      <button class="avatar" aria-label="Settings" @click="router.push('/more')">
-        <svg
-          width="15"
-          height="15"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.8"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 21a8 8 0 0 1 16 0" />
-        </svg>
+      <button type="button" class="caps-pill" aria-label="Edit budget caps" @click="router.push('/caps')">
+        <CategoryIcon name="sliders" :size="15" :stroke-width="2" />
+        <span>Caps</span>
       </button>
     </header>
-    <div ref="headerSentinel" class="sentinel" aria-hidden="true"></div>
 
-    <div class="hero">
-      <DonutChart :slices="donutSlices" :size="180" @select="onSliceSelect">
-        <!-- Center tap → caps screen (B4). DonutChart's .center is pointer-events:none,
-             so the button re-enables them for itself only — slices stay clickable. -->
-        <button class="donut-center" aria-label="Budget caps" @click="router.push('/caps')">
+    <!-- Group 1: Monthly Budget Overview Card -->
+    <section class="ui-card hero-card">
+      <div class="hero-split">
+        <DonutChart :slices="donutSlices" :size="122" :track-color="unspentColor" @select="onSliceSelect">
+          <button type="button" class="donut-center" aria-label="Budget caps" @click="router.push('/caps')">
+            <template v-if="spentPctLabel !== null">
+              <span class="donut-pct-label">Spent</span>
+              <span class="donut-pct amount">{{ spentPctLabel }}</span>
+            </template>
+            <template v-else>
+              <span class="donut-pct-label">Caps</span>
+              <span class="donut-pct">Set</span>
+            </template>
+          </button>
+        </DonutChart>
+
+        <div class="hero-summary">
           <template v-if="store.capTotal > 0">
-            <span class="donut-tag mono">REMAINING</span>
-            <span :class="['donut-value', 'amount', { over: store.remainingBudget < 0 }]">
+            <span class="hero-heading">Remaining budget</span>
+            <span :class="['hero-value', 'amount', { over: store.remainingBudget < 0 }]">
               {{ pesoWhole(store.remainingBudget) }}
             </span>
-            <span class="donut-sub mono">of {{ pesoWhole(store.capTotal) }}</span>
-            <span v-if="store.safeSpendToday !== null" class="donut-safe mono">
-              {{ pesoWhole(store.safeSpendToday) }}/day left
+            <span class="hero-sub">
+              of <span class="mono">{{ pesoWhole(store.capTotal) }}</span> monthly cap
+            </span>
+            <span v-if="store.safeSpendToday !== null" class="safe-badge mono">
+              {{ pesoWhole(store.safeSpendToday) }}/day safe spend
             </span>
           </template>
           <template v-else>
-            <span class="donut-tag mono">SPENT</span>
-            <span class="donut-value amount">{{ pesoWhole(totalSpent) }}</span>
-            <span class="donut-sub mono">no caps set</span>
+            <span class="hero-heading">Spent this month</span>
+            <span class="hero-value amount">{{ pesoWhole(totalSpent) }}</span>
+            <span class="hero-sub">no caps set · tap Caps to add</span>
           </template>
-        </button>
-      </DonutChart>
-    </div>
-
-    <div v-if="legend.length > 0" class="legend">
-      <span v-for="item in legend" :key="item.key" class="legend-item">
-        <i class="legend-swatch" :style="{ background: item.color }"></i>{{ item.name }}
-      </span>
-    </div>
-
-    <div class="chips-scroll">
-      <!-- A credit-card chip is a button into the §7.8 health screen; a red check tints it. -->
-      <component
-        :is="a.type === 'credit_card' ? 'button' : 'div'"
-        v-for="a in activeAccounts"
-        :key="a.id"
-        class="acct-chip essence"
-        :class="{ card: a.type === 'credit_card', alert: cardAlert(a.id) }"
-        :style="essenceVars(a.essence_color)"
-        :aria-label="a.type === 'credit_card' ? `${a.name} card health` : undefined"
-        @click="a.type === 'credit_card' ? router.push('/card') : undefined"
-      >
-        <div class="acct-name">{{ a.name }}</div>
-        <div class="acct-balance mono">{{ ((store.accountBalances.get(a.id) ?? 0) / 100).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) }}</div>
-      </component>
-    </div>
-
-    <!-- §7.5 Monthly dues card — between account chips and recents (README §6.1). -->
-    <DuesCard
-      v-if="store.duesRows.length > 0"
-      :total="store.duesTotal"
-      :paid-count="duesPaidCount"
-      :due-count="store.duesRows.length"
-      @open="duesOpen = true"
-    />
-
-    <div class="list-head">
-      <span v-if="filter === null" class="mono list-tag">recent</span>
-      <template v-else>
-        <span class="mono list-tag filtered">{{ filterLabel }} · {{ monthLabel }}</span>
-        <button class="clear-filter" aria-label="Clear filter" @click="filter = null">✕</button>
-      </template>
-    </div>
-
-    <ul class="txns">
-      <li v-for="t in visibleTxns" :key="t.id" class="txn">
-        <button class="txn-delete" :aria-label="`Delete ${rowTitle(t)}`" @click="remove(t.id)">Delete</button>
-        <div
-          class="txn-row"
-          :class="{ dragging: dragId === t.id, transfer: t.kind === 'transfer' }"
-          :style="{ transform: `translateX(${rowOffset(t.id)}px)` }"
-          @pointerdown="onRowPointerDown($event, t.id)"
-          @pointermove="onRowPointerMove"
-          @pointerup="onRowPointerUp(t.id)"
-          @pointercancel="onRowPointerUp(t.id)"
-          @click="onRowClick(t.id)"
-        >
-          <span class="txn-main">
-            <svg
-              v-if="t.kind === 'transfer'"
-              class="txn-arrow"
-              width="11"
-              height="11"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.4"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 12h16M14 6l6 6-6 6" />
-            </svg>
-            <i
-              v-else
-              class="txn-dot"
-              :style="{ background: (t.category_id && categoryColor.get(t.category_id)) || UNCATEGORIZED_COLOR }"
-              aria-hidden="true"
-            ></i>
-            <span class="txn-title">{{ rowTitle(t) }}</span>
-          </span>
-          <span class="txn-meta">
-            <span class="txn-date mono">{{ shortDate(t.date) }}</span>
-            <span :class="['txn-amount', 'mono', t.kind]">{{ rowAmount(t) }}</span>
-          </span>
         </div>
-      </li>
-      <li v-if="visibleTxns.length === 0" class="empty">
-        {{ filter === null ? 'No transactions yet — tap the hub to log one.' : 'Nothing here for this filter.' }}
-      </li>
-    </ul>
+      </div>
 
-    <!-- A1: the graph PEEKS in the dead zone above the hub; scrolling to it expands
-         into the A1c chart. Sentinel sits above so the expansion starts a touch early. -->
-    <div ref="graphSentinel" class="sentinel" aria-hidden="true"></div>
-    <SpendGraph
-      class="graph-slot"
-      role="button"
-      :aria-expanded="graphExpanded"
-      tabindex="0"
-      @click="graphTapped = !graphTapped"
-      @keyup.enter="graphTapped = !graphTapped"
-      :days="store.weekDays"
-      :average="store.weekAverage"
-      :change-pct="store.weekChange"
-      :day-cap="store.dayCap"
-      :today-date="store.weekDays[store.weekDays.length - 1]?.date ?? ''"
-      :expanded="graphExpanded"
-    />
+      <div v-if="legend.length > 0" class="legend">
+        <button
+          v-for="item in legend"
+          :key="item.key"
+          type="button"
+          class="legend-pill"
+          :class="{ active: isCategoryFiltered(item.id) }"
+          @click="onSliceSelect(item.key)"
+        >
+          <i class="legend-swatch" :style="{ background: isCategoryFiltered(item.id) ? '#FFC93E' : item.color }"></i>
+          <span>{{ item.name }}</span>
+          <span class="legend-amt mono">{{ item.amount }}</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Group 2: Accounts & Monthly Commitments -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Your accounts ({{ activeAccounts.length }})</h2>
+        <button type="button" class="ui-group-action" @click="router.push('/accounts')">
+          <span>Manage</span>
+          <CategoryIcon name="arrow-right" :size="14" :stroke-width="2" />
+        </button>
+      </div>
+
+      <div class="chips-scroll">
+        <component
+          :is="a.type === 'credit_card' ? 'button' : 'div'"
+          v-for="a in activeAccounts"
+          :key="a.id"
+          class="acct-chip essence"
+          :class="{ card: a.type === 'credit_card', alert: cardAlert(a.id) }"
+          :style="essenceVars(a.essence_color)"
+          :aria-label="a.type === 'credit_card' ? `${a.name} card health` : undefined"
+          @click="a.type === 'credit_card' ? router.push('/card') : undefined"
+        >
+          <div class="acct-chip-top">
+            <i class="acct-dot" aria-hidden="true"></i>
+            <span class="acct-type">{{ cardAlert(a.id) ? 'Check card' : TYPE_SHORT[a.type] }}</span>
+          </div>
+          <div class="acct-chip-bottom">
+            <div class="acct-name">{{ a.name }}</div>
+            <div class="acct-balance mono">{{ accountBalanceText(a.id) }}</div>
+          </div>
+        </component>
+      </div>
+
+      <DuesCard
+        v-if="store.duesRows.length > 0"
+        :total="store.duesTotal"
+        :paid-count="duesPaidCount"
+        :due-count="store.duesRows.length"
+        @open="duesOpen = true"
+      />
+    </section>
+
+    <!-- Group 3: Recent Activity -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <template v-if="filter === null">
+          <h2 class="ui-group-title">Activity</h2>
+          <span class="ui-group-meta">latest recent entries</span>
+        </template>
+        <template v-else>
+          <h2 class="ui-group-title">{{ filterLabel }} · {{ monthLabel }}</h2>
+          <button type="button" class="ui-group-action" aria-label="Clear filter" @click="filter = null">
+            <span>Clear</span>
+            <span aria-hidden="true">✕</span>
+          </button>
+        </template>
+      </div>
+
+      <div class="ui-card-flush">
+        <ul class="txns ui-divider-list">
+          <li v-for="t in visibleTxns" :key="t.id" class="txn">
+            <button type="button" class="txn-delete" :aria-label="`Delete ${rowTitle(t)}`" @click="remove(t.id)">
+              Delete
+            </button>
+            <div
+              class="txn-row"
+              :class="{ dragging: dragId === t.id, transfer: t.kind === 'transfer' }"
+              :style="{ transform: `translateX(${rowOffset(t.id)}px)` }"
+              @pointerdown="onRowPointerDown($event, t.id)"
+              @pointermove="onRowPointerMove"
+              @pointerup="onRowPointerUp(t.id)"
+              @pointercancel="resetRowDrag"
+              @lostpointercapture="resetRowDrag"
+              @click="onRowClick(t.id)"
+            >
+              <span class="txn-main">
+                <span class="txn-badge" :class="{ transfer: t.kind === 'transfer', income: t.kind === 'income' }">
+                  <CategoryIcon :name="rowIcon(t)" :size="18" :stroke-width="1.9" />
+                </span>
+                <span class="txn-copy">
+                  <span class="txn-title">{{ rowTitle(t) }}</span>
+                  <span class="txn-sub">{{ rowSubline(t) }}</span>
+                </span>
+              </span>
+              <span class="txn-meta">
+                <span :class="['txn-amount', 'mono', t.kind]">{{ rowAmount(t) }}</span>
+                <span class="txn-date mono">{{ shortDate(t.date) }}</span>
+              </span>
+            </div>
+          </li>
+          <li v-if="visibleTxns.length === 0" class="empty">
+            {{ filter === null ? 'No transactions yet — tap + Log below to add one.' : 'Nothing recorded for this filter.' }}
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Group 4: Weekly Spending Pace -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Weekly pace</h2>
+      </div>
+      <SpendGraph
+        :days="store.weekDays"
+        :average="store.weekAverage"
+        :change-pct="store.weekChange"
+        :day-cap="store.dayCap"
+        :today-date="store.weekDays[store.weekDays.length - 1]?.date ?? ''"
+        :expanded="true"
+      />
+    </section>
 
     <DuesSheet
       v-if="duesOpen"
@@ -486,6 +557,11 @@ onBeforeUnmount(() => {
       @log-due="store.logDue"
       @close="duesOpen = false"
     />
+
+    <div v-if="undoTxn !== null" class="undo-toast" role="status" aria-live="polite">
+      <span class="undo-label">Deleted {{ rowTitle(undoTxn) }}</span>
+      <button type="button" class="undo-btn" @click="undoRemove">Undo</button>
+    </div>
   </main>
 </template>
 
@@ -493,319 +569,453 @@ onBeforeUnmount(() => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  /* bottom clears the fixed 64px hub button (bottom: 24px + safe area) + the gesture bar */
-  padding: 10px 16px calc(104px + var(--safe-bottom));
-  /* full height so the graph peek can sit in the dead zone above the hub (A1) */
-  min-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  padding: 10px 16px calc(108px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
 }
-/* Sticky, and the positioning context for the A1b banner (an absolute child), so the
-   calendar spans the screen instead of the month chip. */
+
 .top {
   position: sticky;
   top: var(--safe-top);
-  z-index: 10;
+  z-index: 20;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  background: var(--color-bg);
-  padding: 4px 0;
+  background: var(--surface-canvas);
+  padding: 4px 0 6px;
 }
-/* A1c: scrolled state condenses to month + remaining under a hairline — the stepper
-   arrows drop out, the chip stays so the calendar is still one tap away. */
-.top.condensed {
-  border-bottom: 1px solid var(--color-muted);
-  padding-bottom: 9px;
-}
-.top.condensed .month-arrow {
-  display: none;
-}
-.sentinel {
-  height: 1px;
-  margin: 0;
-}
+
 .month-nav {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 2px;
+  background: var(--surface-card);
+  border-radius: var(--radius-pill);
+  padding: 2px;
+  box-shadow: var(--shadow-card);
 }
+
+:root[data-theme='dark'] .month-nav {
+  border: 1px solid var(--color-border);
+}
+
 .chip-wrap {
   position: relative;
 }
+
 .month-arrow {
-  min-width: 44px;
-  min-height: 44px;
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
   font-size: 18px;
+  font-weight: 700;
   color: var(--color-textDim);
 }
+
 .month-chip {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  min-height: 44px;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: var(--color-muted);
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
   color: var(--color-primary);
 }
+
 .month-chip.open {
   background: var(--color-primary);
-  color: #fff;
+  color: var(--color-onPrimary);
 }
+
 .month-label {
-  font-size: 12px;
+  font-size: var(--text-base);
   font-weight: 700;
-  letter-spacing: -0.01em;
   color: var(--color-text);
 }
+
 .month-chip.open .month-label {
-  color: #fff;
+  color: var(--color-onPrimary);
 }
-.condensed-remaining {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--color-textDim);
+
+.caps-pill {
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--color-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: var(--shadow-card);
 }
-.avatar {
-  min-width: 0;
-  min-height: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--color-muted);
+
+:root[data-theme='dark'] .caps-pill {
   border: 1px solid var(--color-border);
-  color: var(--color-textDim);
+}
+
+/* Hero Card */
+.hero-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.hero-split {
   display: flex;
   align-items: center;
-  justify-content: center;
+  gap: 16px;
 }
-.hero {
-  display: flex;
-  justify-content: center;
-  padding: 4px 0;
-}
+
 .donut-center {
   pointer-events: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 1px;
   min-width: 44px;
   min-height: 44px;
   border-radius: 50%;
-  background: transparent;
 }
-.donut-tag {
-  font-size: 9px;
-  letter-spacing: 0.04em;
+
+.donut-pct-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--color-textDim);
 }
-.donut-value {
-  font-size: 21px;
+
+.donut-pct {
+  font-size: var(--text-md);
   font-weight: 800;
+  color: var(--color-text);
+}
+
+.hero-summary {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.hero-heading {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-textDim);
+}
+
+.hero-value {
+  font-size: var(--text-hero);
+  font-weight: 800;
+  line-height: 1.1;
   letter-spacing: -0.02em;
   color: var(--color-text);
 }
-.donut-value.over {
+
+.hero-value.over {
   color: var(--color-danger);
 }
-.donut-sub {
-  font-size: 9px;
+
+.hero-sub {
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
-.donut-safe {
-  margin-top: 2px;
-  font-size: 9px;
-  font-weight: 600;
-  color: var(--color-accentText); /* saffron money moment (§5) */
+
+.safe-badge {
+  margin-top: 4px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-accent-tint);
+  color: var(--color-accentText);
+  font-size: var(--text-xs);
+  font-weight: 700;
 }
+
 .legend {
   display: flex;
-  justify-content: center;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider-subtle);
 }
-.legend-item {
-  display: flex;
+
+.legend-pill {
+  min-height: 34px;
+  min-width: 0;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  display: inline-flex;
   align-items: center;
-  gap: 3px;
-  font-size: 9px;
-  color: var(--color-textDim);
+  gap: 6px;
 }
+
+.legend-pill.active {
+  background: var(--color-primary);
+  color: var(--color-onPrimary);
+}
+
 .legend-swatch {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
 }
+
+.legend-amt {
+  opacity: 0.8;
+}
+
+/* Accounts Strip */
 .chips-scroll {
   display: flex;
-  gap: 6px;
+  gap: 10px;
   overflow-x: auto;
   padding-bottom: 2px;
   scrollbar-width: none;
 }
+
+.chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 .acct-chip {
   flex: 1 0 auto;
-  min-width: 92px;
-  border-radius: 10px;
-  background: var(--color-muted);
-  border-left: 3px solid var(--essence);
-  padding: 7px 9px;
+  min-width: 128px;
+  border-radius: 16px;
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
 }
-/* The card chip is a <button> (the global reset already gives it the §5 44px target). */
+
+:root[data-theme='dark'] .acct-chip {
+  border: 1px solid var(--color-border);
+}
+
 .acct-chip.card {
   text-align: left;
+  transition: transform var(--dur-press) var(--ease-standard);
 }
-/* §7.8: any red check tints the card row red. */
+
+.acct-chip.card:active {
+  transform: scale(0.98);
+}
+
 .acct-chip.alert {
-  background: var(--color-surface);
-  border: 1px solid var(--color-danger);
-  border-left: 3px solid var(--color-danger);
+  border: 1.5px solid var(--color-danger);
+  background: var(--surface-danger-tint);
 }
+
+.acct-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.acct-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--essence);
+}
+
+.acct-chip.alert .acct-dot {
+  background: var(--color-danger);
+}
+
+.acct-type {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-textDim);
+}
+
+.acct-chip.alert .acct-type,
 .acct-chip.alert .acct-name,
 .acct-chip.alert .acct-balance {
   color: var(--color-danger);
 }
+
 .acct-name {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
+
 .acct-balance {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--text-md);
+  font-weight: 700;
   letter-spacing: -0.02em;
-}
-.list-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-}
-.list-tag {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-textDim);
-}
-.list-tag.filtered {
   color: var(--color-text);
-  font-weight: 600;
-  text-transform: none;
+  margin-top: 1px;
 }
-.clear-filter {
-  min-width: 32px;
-  min-height: 32px;
-  font-size: 12px;
-  color: var(--color-textDim);
-}
-.txns {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+
+/* Activity List */
 .txn {
   position: relative;
   overflow: hidden;
-  border-radius: 8px;
 }
+
 .txn-delete {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 88px;
-  border-radius: 8px;
+  inset: 4px 0 4px auto;
+  width: 84px;
+  border-radius: 12px;
   background: var(--color-danger);
-  color: #fff;
-  font-size: 12px;
+  color: #FFFFFF;
+  font-size: var(--text-sm);
   font-weight: 700;
 }
+
 .txn-row {
   position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: var(--color-muted);
+  gap: 12px;
+  min-height: 58px;
+  padding: 10px 0;
+  background: var(--surface-card);
   cursor: pointer;
   touch-action: pan-y;
   transition: transform 0.18s ease;
 }
-/* Transfers are money moments, never spend (§7.2) — warm cream in light mode. */
-.txn-row.transfer {
-  background: #fff8e4;
-  color: var(--color-text);
-}
-/* An inverted cream blows out on dark; a warm dark reads as the same treatment. */
-:global(html[data-theme='dark']) .txn-row.transfer {
-  background: #2a2418;
-}
+
 .txn-row.dragging {
   transition: none;
 }
+
 .txn-main {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 12px;
   min-width: 0;
 }
-.txn-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
+
+.txn-badge {
   flex: none;
-  display: block;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-icon);
+  color: var(--color-primary);
 }
-.txn-arrow {
-  flex: none;
+
+.txn-badge.transfer,
+.txn-badge.income {
+  background: var(--surface-accent-tint);
   color: var(--color-accentText);
 }
+
+.txn-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
 .txn-title {
-  font-size: 12px;
+  font-size: var(--text-base);
+  font-weight: 700;
+  color: var(--color-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.txn-sub {
+  font-size: var(--text-xs);
+  color: var(--color-textDim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .txn-meta {
   display: flex;
-  align-items: baseline;
-  gap: 7px;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
   flex: none;
 }
-.txn-date {
-  font-size: 8px;
-  color: var(--color-textDim);
-}
+
 .txn-amount {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--text-base);
+  font-weight: 700;
   letter-spacing: -0.02em;
+  color: var(--color-text);
 }
+
 .txn-amount.income,
 .txn-amount.transfer {
   color: var(--color-accentText);
-  font-weight: 700;
 }
-.empty {
-  list-style: none;
-  padding: 12px 2px;
-  font-size: 13px;
+
+.txn-date {
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
-.graph-slot {
-  margin-top: auto;
+
+.empty {
+  padding: 18px 2px;
+  font-size: var(--text-base);
+  color: var(--color-textDim);
 }
+
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  width: calc(100% - 32px);
+  max-width: 448px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px 6px 16px;
+  border-radius: 16px;
+  background: #131C31;
+  color: #FFFFFF;
+  box-shadow: var(--shadow-float);
+}
+
+.undo-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.undo-btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: #FFC93E;
+  font-size: var(--text-sm);
+  font-weight: 800;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .txn-row {
+  .txn-row,
+  .acct-chip.card {
     transition: none;
   }
 }

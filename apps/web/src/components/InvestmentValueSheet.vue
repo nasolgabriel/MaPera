@@ -13,7 +13,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ confirm: [value: number]; close: [] }>();
 
-useSheetGuard(); // hides the hub button while this sheet is open
+useSheetGuard(() => emit('close')); // hides the hub button while this sheet is open
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 // Prefill with the last logged value so a re-log is a small tweak, not a re-type.
@@ -42,13 +42,13 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" :aria-label="`Log value for ${account.name}`">
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="`Log value for ${account.name}`">
       <h2 class="title">{{ account.name }} value</h2>
-      <p class="hint mono">Enter the account's current market value.</p>
+      <p class="hint">Enter the account's current market value.</p>
 
       <label class="field">
-        <span class="field-label mono">current value</span>
+        <span class="field-label">Current value</span>
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
@@ -72,46 +72,24 @@ async function confirm(): Promise<void> {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .hint {
   margin: -4px 0 0;
-  font-size: 10px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .field-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .amount-row {
@@ -120,6 +98,9 @@ async function confirm(): Promise<void> {
   gap: 6px;
   border-bottom: 2px solid var(--color-border);
   padding-bottom: 4px;
+}
+.amount-row:focus-within {
+  border-bottom-color: var(--color-primary);
 }
 .peso {
   font-size: 20px;
@@ -140,7 +121,7 @@ async function confirm(): Promise<void> {
 }
 .preview {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-accentText); /* saffron money moment */
 }
@@ -151,19 +132,19 @@ async function confirm(): Promise<void> {
 }
 .cancel {
   flex: 1;
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .save {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .save:disabled {

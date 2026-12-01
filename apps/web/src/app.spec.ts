@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createSqlJsDriver } from './db/drivers/sqljsDriver'
-import { seed } from './db/seed'
+import { seed, seedStarterDefaults } from './db/seed'
 import { createAccountsRepo } from './db/repositories/accountsRepo'
 import { createGoalsRepo } from './db/repositories/goalsRepo'
 import { createInvestmentValuesRepo } from './db/repositories/investmentValuesRepo'
@@ -16,11 +16,19 @@ import type { SqlDriver } from './db/driver'
 import App from './App.vue'
 import { router } from './router'
 import { pinSeedClock } from './test/seedClock'
+import { useLockStore } from './stores/lock'
+import { useThemeStore } from './stores/theme'
+import { useLedgerStore } from './stores/ledger'
 
 // Screens call store.load() → getDb() on mount; point it at a fresh in-memory driver
 // so the smoke tests never touch the real jeep-sqlite/jsdom path.
 const { dbRef } = vi.hoisted(() => ({ dbRef: { current: null as SqlDriver | null } }))
-vi.mock('./db', () => ({ getDb: async () => dbRef.current }))
+vi.mock('./db', () => ({
+  getDb: async () => dbRef.current,
+  setDbKey: () => undefined,
+  encryptDatabase: async () => undefined,
+  rekeyDatabase: async () => undefined,
+}))
 
 describe('app shell', () => {
   pinSeedClock()
@@ -57,11 +65,11 @@ describe('app shell', () => {
     expect(wrapper.findAll('.banner .blank')).toHaveLength(4)
   })
 
-  it('has routes for all twelve screens', () => {
+  it('has routes for all screens', () => {
     const names = router.getRoutes().map((r) => r.name)
     expect(names).toEqual(
       expect.arrayContaining([
-        'budget', 'savings', 'stats', 'more', 'log', 'lock', 'caps', 'card', 'items', 'accounts', 'discounts', 'growth',
+        'budget', 'savings', 'stats', 'more', 'log', 'lock', 'caps', 'card', 'items', 'accounts', 'discounts', 'growth', 'backup',
       ]),
     )
   })
@@ -283,7 +291,6 @@ describe('app shell', () => {
     await flushPromises()
     expect(wrapper.findAll('.suggestion')).toHaveLength(0)
     await wrapper.findAll('.key').find((k) => k.text() === '9')!.trigger('click')
-    await wrapper.findAll('.key').find((k) => k.text() === '00')!.trigger('click')
     await wrapper.find('.as-item-box').setValue(true)
     await wrapper.find('.save').trigger('click')
     await flushPromises()
@@ -291,6 +298,27 @@ describe('app shell', () => {
     const items = await createSavedItemsRepo(dbRef.current).list()
     const created = items.find((i) => i.name === 'Kopiko 3-in-1')!
     expect(created).toMatchObject({ usual_price: 900, use_count: 1, last_price: 900 })
+  })
+
+  it('supports whole-peso and optional decimal centavo entry on LogSheet', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/log')
+    await flushPromises()
+
+    const tap = async (label: string) => {
+      await wrapper.findAll('.key').find((k) => k.text() === label)!.trigger('click')
+    }
+    await tap('1')
+    await tap('5')
+    await tap('0')
+    expect(wrapper.find('.amount-display').text()).toContain('150.00')
+
+    await tap('.')
+    await tap('2')
+    await tap('5')
+    expect(wrapper.find('.amount-display').text()).toContain('150.25')
   })
 
   it('mounts the saved-items library from More (B10)', async () => {
@@ -429,6 +457,8 @@ describe('sub-screen back arrow (E4)', () => {
     ['/items', 'Back to More', 'more'],
     ['/accounts', 'Back to More', 'more'],
     ['/discounts', 'Back to More', 'more'],
+    ['/lock', 'Back to More', 'more'],
+    ['/backup', 'Back to More', 'more'],
   ]
 
   it.each(CASES)('%s returns to its parent section', async (from, label, parent) => {
@@ -598,5 +628,511 @@ describe('essence colors (B13)', () => {
     expect(groups[0]!.attributes('style')!.toLowerCase()).toContain('#0d7a3f')
     expect(chart.findAll('.line')).toHaveLength(2)
     expect(chart.find('.legend').text()).toContain('BPI')
+  })
+})
+
+describe('PIN + biometric lock (C1)', () => {
+  pinSeedClock()
+
+  let lockStore: ReturnType<typeof useLockStore>
+
+  async function mountApp(path = '/') {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const pinia = createPinia()
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    lockStore = useLockStore(pinia)
+    await router.push(path)
+    await flushPromises()
+    return wrapper
+  }
+
+  async function typePin(wrapper: ReturnType<typeof mount>, pin: string): Promise<void> {
+    for (const digit of pin) {
+      const key = wrapper.findAll('.key').find((k) => k.text() === digit)
+      await key!.trigger('click')
+    }
+    await flushPromises()
+    await vi.waitFor(() => expect(lockStore.busy).toBe(false))
+    await flushPromises()
+  }
+
+  function stored(): Record<string, unknown> | null {
+    const raw = localStorage.getItem('mapera.lock.v1')
+    return raw === null ? null : (JSON.parse(raw) as Record<string, unknown>)
+  }
+
+  async function enrol(pin: string): Promise<void> {
+    const wrapper = await mountApp('/lock')
+    await wrapper.find('.primary').trigger('click')
+    await flushPromises()
+    await typePin(wrapper, pin)
+    await typePin(wrapper, pin)
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('leaves the app open when no PIN has been set', async () => {
+    const wrapper = await mountApp('/')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('recent')
+    expect(stored()).toBeNull()
+  })
+
+  it('reaches the lock settings from the More list', async () => {
+    const wrapper = await mountApp('/more')
+    const row = wrapper.findAll('.row').find((r) => r.text().includes('PIN & biometric lock'))
+    expect(row!.attributes('href')).toContain('/lock')
+  })
+
+  it('stores only a salted verifier when the lock is turned on, never the PIN', async () => {
+    const wrapper = await mountApp('/lock')
+    await wrapper.find('.primary').trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '9317')
+    await typePin(wrapper, '9317')
+
+    const settings = stored()!
+    expect(typeof settings.salt).toBe('string')
+    expect(typeof settings.verifier).toBe('string')
+    expect(JSON.stringify(settings)).not.toContain('9317')
+    expect(settings.failedAttempts).toBe(0)
+    expect(settings.cooldownUntil).toBeNull()
+    expect(wrapper.text()).toContain('Lock is on')
+  })
+
+  it('gates every screen behind the pad on the next launch, and opens on the right PIN', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('recent')
+    expect(wrapper.find('.hub').exists()).toBe(false)
+
+    await typePin(wrapper, '9317')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('recent')
+  })
+
+  it('rejects a wrong PIN and keeps the ledger hidden', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '1111')
+
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Wrong PIN')
+    expect(wrapper.text()).not.toContain('recent')
+    expect(stored()!.failedAttempts).toBe(1)
+  })
+
+  it('throttles after five wrong tries and disables the pad', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    for (let i = 0; i < 5; i += 1) await typePin(wrapper, '1111')
+
+    expect(stored()!.failedAttempts).toBe(5)
+    expect(stored()!.cooldownUntil).toBeGreaterThan(Date.now())
+    expect(stored()!.cooldownUntil).toBeLessThanOrEqual(Date.now() + 30_000)
+    expect(wrapper.text()).toMatch(/Too many attempts · try again in 0:\d\d/)
+    expect(wrapper.find('.key').attributes('disabled')).toBeDefined()
+
+    await typePin(wrapper, '9317')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+  })
+
+  it('clears the failure count once the right PIN lands', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '1111')
+    expect(stored()!.failedAttempts).toBe(1)
+
+    await typePin(wrapper, '9317')
+    expect(stored()!.failedAttempts).toBe(0)
+    expect(stored()!.cooldownUntil).toBeNull()
+  })
+
+  it('holds the session through a short trip away, relocks after the grace window', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '9317')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+
+    const away = Date.now()
+    window.dispatchEvent(new Event('blur'))
+    vi.setSystemTime(new Date(away + 29_000))
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+
+    window.dispatchEvent(new Event('blur'))
+    vi.setSystemTime(new Date(away + 61_000))
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('recent')
+  })
+
+  it('turns the lock off only for the right PIN, and leaves the ledger encrypted', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '9317')
+    await router.push('/lock')
+    await flushPromises()
+
+    await wrapper.find('.danger').trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '1111')
+    expect(stored()).not.toBeNull()
+    expect(wrapper.text()).toContain('Wrong PIN')
+
+    await typePin(wrapper, '9317')
+    expect(stored()).toBeNull()
+    expect(wrapper.text()).toContain('stays encrypted')
+  })
+
+  it('changes the PIN so the old one stops working', async () => {
+    await enrol('9317')
+    const firstSalt = stored()!.salt
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '9317')
+    await router.push('/lock')
+    await flushPromises()
+
+    const change = wrapper.findAll('.row.action').find((r) => r.text().includes('Change PIN'))
+    await change!.trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '9317')
+    await typePin(wrapper, '2580')
+    await typePin(wrapper, '2580')
+    expect(wrapper.text()).toContain('PIN changed')
+    expect(stored()!.salt).not.toBe(firstSalt)
+
+    const relaunch = await mountApp('/')
+    await typePin(relaunch, '9317')
+    expect(relaunch.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+    await typePin(relaunch, '2580')
+    expect(relaunch.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+  })
+
+  it('refuses a confirmation that does not match the new PIN', async () => {
+    const wrapper = await mountApp('/lock')
+    await wrapper.find('.primary').trigger('click')
+    await flushPromises()
+
+    await typePin(wrapper, '9317')
+    await typePin(wrapper, '9318')
+    expect(stored()).toBeNull()
+    expect(wrapper.text()).toContain('did not match')
+
+    await typePin(wrapper, '9317')
+    await typePin(wrapper, '9317')
+    expect(stored()).not.toBeNull()
+  })
+
+  it('re-enables with a new PIN after disable and allows changing it cleanly', async () => {
+    await enrol('1234')
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '1234')
+    await router.push('/lock')
+    await flushPromises()
+
+    await wrapper.find('.danger').trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '1234')
+    expect(stored()).toBeNull()
+
+    await wrapper.find('.primary').trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '5678')
+    await typePin(wrapper, '5678')
+    expect(stored()).not.toBeNull()
+
+    const change = wrapper.findAll('.row.action').find((r) => r.text().includes('Change PIN'))
+    await change!.trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '5678')
+    await typePin(wrapper, '9012')
+    await typePin(wrapper, '9012')
+    expect(wrapper.text()).toContain('PIN changed')
+
+    const lockNow = wrapper.findAll('.row.action').find((r) => r.text().includes('Lock now'))
+    await lockNow!.trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '5678')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+    await typePin(wrapper, '9012')
+    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+  })
+})
+
+describe('dark mode (C2)', () => {
+  pinSeedClock()
+
+  beforeEach(() => {
+    localStorage.clear()
+    delete document.documentElement.dataset.theme
+  })
+
+  it('switches between System, Light, and Dark on More and persists the choice', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const pinia = createPinia()
+    useThemeStore(pinia).hydrate()
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await router.push('/more')
+    await flushPromises()
+
+    const darkBtn = wrapper.findAll('.theme-pill').find((b) => b.text() === 'Dark')
+    await darkBtn!.trigger('click')
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(localStorage.getItem('mapera.theme.v1')).toBe('dark')
+
+    const lightBtn = wrapper.findAll('.theme-pill').find((b) => b.text() === 'Light')
+    await lightBtn!.trigger('click')
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(localStorage.getItem('mapera.theme.v1')).toBe('light')
+  })
+})
+
+describe('backup and export screen (C3)', () => {
+  pinSeedClock()
+
+  it('reaches /backup from More, shows HubButton, and requires plaintext warning ack', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/more')
+    await flushPromises()
+
+    const link = wrapper.findAll('.row').find((r) => r.text().includes('Backup & restore'))
+    expect(link!.attributes('href')).toContain('/backup')
+    await router.push('/backup')
+    await flushPromises()
+
+    expect(wrapper.find('.hub').exists()).toBe(true)
+    const toggle = wrapper.find('.toggle-row')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('unencrypted JSON saves all accounts')
+
+    const exportBtn = wrapper.findAll('button').find((b) => b.text().includes('Export unencrypted JSON'))
+    expect((exportBtn!.element as HTMLButtonElement).disabled).toBe(true)
+    await wrapper.find('.checkbox').setValue(true)
+    expect((exportBtn!.element as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe('fresh-install empty states (C4)', () => {
+  pinSeedClock()
+
+  it('mounts every route cleanly on starter defaults with zero NaN/undefined errors', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seedStarterDefaults(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+
+    const routes = [
+      '/', '/savings', '/growth', '/stats', '/more',
+      '/caps', '/card', '/items', '/accounts', '/discounts', '/lock', '/backup', '/log',
+    ]
+    for (const path of routes) {
+      await router.push(path)
+      await flushPromises()
+      const text = wrapper.text()
+      expect(text).not.toContain('NaN')
+      expect(text).not.toContain('Infinity')
+      expect(text).not.toContain('undefined')
+      expect(text).not.toContain('[object Object]')
+    }
+
+    await router.push('/')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Cash')
+    expect(wrapper.text()).toContain('no caps set')
+  })
+})
+
+describe('UI/UX polish and accessibility', () => {
+  pinSeedClock()
+
+  it('closes open bottom sheets on Escape and hardware back without leaving the route', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/accounts')
+    await flushPromises()
+
+    await wrapper.find('.new-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"][aria-label="New account"]').exists()).toBe(true)
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"][aria-label="New account"]').exists()).toBe(false)
+    expect(router.currentRoute.value.name).toBe('accounts')
+
+    await wrapper.find('.new-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"][aria-label="New account"]').exists()).toBe(true)
+
+    const handled = (window as Window & { __maperaHandleBack?: () => boolean }).__maperaHandleBack?.()
+    await flushPromises()
+    expect(handled).toBe(true)
+    expect(wrapper.find('[role="dialog"][aria-label="New account"]').exists()).toBe(false)
+    expect(router.currentRoute.value.name).toBe('accounts')
+    wrapper.unmount()
+  })
+
+  it('defaults LogSheet date to store.today, prompts for savings account on starter DB, and deletes on two taps', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seedStarterDefaults(dbRef.current)
+    const pinia = createPinia()
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await router.push('/log')
+    await flushPromises()
+
+    const dateInput = wrapper.find('input[type="date"]').element as HTMLInputElement
+    expect(dateInput.value).toBe('2026-07-14')
+
+    const savingTab = wrapper.findAll('button').find((b) => b.text().trim() === 'Saving')
+    await savingTab!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Add a bank, e-wallet, or investment account to log savings.')
+
+    const store = useLedgerStore(pinia)
+    const created = await store.addTransaction({
+      amount: 12000,
+      kind: 'expense',
+      account_id: store.accounts[0]!.id,
+      to_account_id: null,
+      category_id: store.categories.find((c) => c.kind === 'expense')?.id ?? null,
+      date: '2026-07-21',
+      note: 'Two-tap delete item',
+    })
+
+    await router.push('/')
+    await flushPromises()
+    await router.push(`/log?txn=${created.id}`)
+    await flushPromises()
+
+    const delBtn = wrapper.find('.delete-btn')
+    expect(delBtn.text()).toBe('Delete')
+    await delBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.delete-btn').text()).toBe('Tap again to delete')
+    expect(store.transactions.some((t) => t.id === created.id)).toBe(true)
+
+    await wrapper.find('.delete-btn').trigger('click')
+    await flushPromises()
+    expect(store.transactions.some((t) => t.id === created.id)).toBe(false)
+    expect(router.currentRoute.value.path).toBe('/')
+    wrapper.unmount()
+  })
+
+  it('shows a Budget recents Undo toast after delete and restores the transaction', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const pinia = createPinia()
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await router.push('/')
+    await flushPromises()
+
+    const store = useLedgerStore(pinia)
+    const target = store.recent[0]!
+    expect(target).toBeTruthy()
+
+    await wrapper.find('.txn-delete').trigger('click')
+    await flushPromises()
+    expect(store.transactions.some((t) => t.id === target.id)).toBe(false)
+    expect(wrapper.find('.undo-toast').exists()).toBe(true)
+
+    await wrapper.find('.undo-btn').trigger('click')
+    await flushPromises()
+    expect(store.transactions.some((t) => t.id === target.id)).toBe(true)
+    expect(wrapper.find('.undo-toast').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('requires two clicks before deleting a goal or saved item', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    await createGoalsRepo(dbRef.current).create({
+      id: 'goal-laptop',
+      name: 'Laptop fund',
+      target_amount: 3000000,
+      deadline: null,
+      account_id: 'acc-bank',
+      saved_amount: 1140000,
+    })
+    const pinia = createPinia()
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    const store = useLedgerStore(pinia)
+
+    await router.push('/savings')
+    await flushPromises()
+    const goalCount = store.goals.length
+    await wrapper.find('.goal-main').trigger('click')
+    await flushPromises()
+
+    const delGoalBtn = wrapper.find('[aria-label="Delete goal"]')
+    await delGoalBtn.trigger('click')
+    await flushPromises()
+    expect(store.goals.length).toBe(goalCount)
+    expect(wrapper.find('[aria-label="Delete goal"]').text()).toBe('Tap again to delete')
+    await wrapper.find('[aria-label="Delete goal"]').trigger('click')
+    await flushPromises()
+    expect(store.goals.length).toBe(goalCount - 1)
+
+    await router.push('/items')
+    await flushPromises()
+    const itemCount = store.savedItems.length
+    await wrapper.find('.item').trigger('click')
+    await flushPromises()
+
+    const delItemBtn = wrapper.find('[aria-label="Delete saved item"]')
+    await delItemBtn.trigger('click')
+    await flushPromises()
+    expect(store.savedItems.length).toBe(itemCount)
+    expect(wrapper.find('[aria-label="Delete saved item"]').text()).toBe('Tap again to delete')
+    await wrapper.find('[aria-label="Delete saved item"]').trigger('click')
+    await flushPromises()
+    expect(store.savedItems.length).toBe(itemCount - 1)
+    wrapper.unmount()
+  })
+
+  it('shows inline validation alert on CapsScreen and toggles BackupScreen passphrase visibility', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+
+    await router.push('/caps')
+    await flushPromises()
+    await wrapper.find('.edit-btn').trigger('click')
+    await flushPromises()
+    await wrapper.find('input[aria-label="Food cap"]').setValue('abc')
+    await wrapper.find('.save-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Enter a valid peso amount for Food.')
+
+    await router.push('/backup')
+    await flushPromises()
+    const revealBtn = wrapper.find('.reveal-btn')
+    const pwInput = wrapper.find('.input-wrap input').element as HTMLInputElement
+    expect(pwInput.type).toBe('password')
+    await revealBtn.trigger('click')
+    await flushPromises()
+    expect(pwInput.type).toBe('text')
+    await revealBtn.trigger('click')
+    await flushPromises()
+    expect(pwInput.type).toBe('password')
+    wrapper.unmount()
   })
 })

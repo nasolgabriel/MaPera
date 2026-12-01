@@ -37,11 +37,11 @@ const pct = computed(() => `${Math.round(Math.min(1, Math.max(0, props.fraction)
   width: 68%;
   height: 68%;
   border-radius: 50%;
-  background: var(--color-surface);
+  background: var(--surface-card);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 8px;
+  font-size: var(--text-xs);
   font-weight: 800;
   color: var(--color-text);
 }

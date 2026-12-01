@@ -1,23 +1,22 @@
 <script setup lang="ts">
-// §7.5 Monthly dues — collapsed card (wireframe A1): clock + "Dues this month", one
-// paid-tick per due (green = paid), total + chevron. Tap opens the breakdown sheet.
-// All numbers arrive pre-computed from the store (§4: no money math in the .vue).
+import CategoryIcon from './CategoryIcon.vue';
+
 defineProps<{ total: number; paidCount: number; dueCount: number }>();
 defineEmits<{ open: [] }>();
 
 function pesoWhole(centavos: number): string {
-  const opts = centavos % 100 === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const opts =
+    centavos % 100 === 0
+      ? { maximumFractionDigits: 0 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   return `₱ ${(centavos / 100).toLocaleString('en-PH', opts)}`;
 }
 </script>
 
 <template>
-  <button class="dues-card" aria-label="Open monthly dues" @click="$emit('open')">
-    <span class="dues-icon" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </svg>
+  <button type="button" class="dues-card ui-card" aria-label="Open monthly dues" @click="$emit('open')">
+    <span class="ui-icon-circle" aria-hidden="true">
+      <CategoryIcon name="clock" :size="20" :stroke-width="1.9" />
     </span>
 
     <span class="dues-body">
@@ -26,15 +25,13 @@ function pesoWhole(centavos: number): string {
         <span class="ticks" aria-hidden="true">
           <i v-for="i in dueCount" :key="i" :class="['tick', { paid: i <= paidCount }]"></i>
         </span>
-        <span class="dues-count mono">{{ paidCount }} of {{ dueCount }} paid</span>
+        <span class="dues-count">{{ paidCount }} of {{ dueCount }} paid</span>
       </span>
     </span>
 
     <span class="dues-right">
       <span class="dues-total mono">{{ pesoWhole(total) }}</span>
-      <svg class="chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M9 6l6 6-6 6" />
-      </svg>
+      <CategoryIcon name="arrow-right" :size="17" :stroke-width="1.9" class="chevron" />
     </span>
   </button>
 </template>
@@ -43,24 +40,26 @@ function pesoWhole(centavos: number): string {
 .dues-card {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
   text-align: left;
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface);
-  padding: 11px 12px;
+  padding: 14px 16px;
+  transition: transform var(--dur-press) var(--ease-standard);
 }
-.dues-icon {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: var(--color-muted);
-  color: var(--color-primary);
+
+.dues-card:active {
+  transform: scale(0.985);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .dues-card {
+    transition: none;
+  }
+  .dues-card:active {
+    transform: none;
+  }
+}
+
 .dues-body {
   flex: 1;
   min-width: 0;
@@ -68,45 +67,54 @@ function pesoWhole(centavos: number): string {
   flex-direction: column;
   gap: 4px;
 }
+
 .dues-title {
-  font-size: 12px;
+  font-size: var(--text-md);
   font-weight: 700;
   color: var(--color-text);
 }
+
 .dues-progress {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
+
 .ticks {
   display: flex;
-  gap: 3px;
+  gap: 4px;
 }
+
 .tick {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--color-border);
 }
+
 .tick.paid {
-  background: #0d7a3f; /* §5 green = paid */
+  background: var(--color-success);
 }
+
 .dues-count {
-  font-size: 9px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .dues-right {
   flex: none;
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
+
 .dues-total {
-  font-size: 14px;
+  font-size: var(--text-md);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-text);
 }
+
 .chevron {
   color: var(--color-textDim);
 }

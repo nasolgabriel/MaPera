@@ -2,6 +2,7 @@
 // §6.3 goal editor — create (goal=null) or edit an existing goal. No wireframe of its own,
 // so it stays minimal + on-brand. Persistence goes through store.saveGoal / store.deleteGoal.
 import { computed, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
@@ -10,8 +11,10 @@ import type { Goal } from '../db/repositories/types';
 const props = defineProps<{ goal: Goal | null }>();
 const emit = defineEmits<{ save: [goal: Goal]; remove: [id: string]; close: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('close'));
+const router = useRouter();
 const store = useLedgerStore();
+const confirmingDelete = ref(false);
 
 /** A goal saves into a savings-flagged account (§8.1). */
 const savingsAccounts = computed(() =>
@@ -41,6 +44,19 @@ const canSave = computed(
   () => name.value.trim() !== '' && targetCentavos.value > 0 && accountId.value !== '',
 );
 
+function openAccounts(): void {
+  emit('close');
+  void router.push('/accounts');
+}
+
+function requestDelete(): void {
+  if (!confirmingDelete.value) {
+    confirmingDelete.value = true;
+    return;
+  }
+  emit('remove', props.goal!.id);
+}
+
 function save(): void {
   if (!canSave.value) return;
   emit('save', {
@@ -55,17 +71,17 @@ function save(): void {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" :aria-label="isEdit ? 'Edit goal' : 'New goal'">
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="isEdit ? 'Edit goal' : 'New goal'">
       <h2 class="title">{{ isEdit ? 'Edit goal' : 'New goal' }}</h2>
 
       <label class="field">
-        <span class="field-label mono">name</span>
+        <span class="field-label">Name</span>
         <input v-model="name" class="text" placeholder="e.g. Laptop fund" aria-label="Goal name" />
       </label>
 
       <label class="field">
-        <span class="field-label mono">target</span>
+        <span class="field-label">Target</span>
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
@@ -78,20 +94,26 @@ function save(): void {
         </div>
       </label>
 
-      <label class="field">
-        <span class="field-label mono">save into</span>
+      <div v-if="savingsAccounts.length === 0" class="empty-acct">
+        <span class="empty-msg">Add a bank, e-wallet, or investment account first.</span>
+        <button type="button" class="acct-link" @click="openAccounts">Add account</button>
+      </div>
+      <label v-else class="field">
+        <span class="field-label">Save into</span>
         <select v-model="accountId" class="text" aria-label="Linked savings account">
           <option v-for="a in savingsAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
         </select>
       </label>
 
       <label class="field">
-        <span class="field-label mono">deadline (optional)</span>
+        <span class="field-label">Deadline (optional)</span>
         <input v-model="deadline" type="date" class="text" aria-label="Deadline" />
       </label>
 
       <div class="actions">
-        <button v-if="isEdit" class="delete" aria-label="Delete goal" @click="emit('remove', goal!.id)">Delete</button>
+        <button v-if="isEdit" class="delete" aria-label="Delete goal" @click="requestDelete">
+          {{ confirmingDelete ? 'Tap again to delete' : 'Delete' }}
+        </button>
         <button class="cancel" @click="emit('close')">Cancel</button>
         <button class="save" :disabled="!canSave" @click="save">Save</button>
       </div>
@@ -100,52 +122,30 @@ function save(): void {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .field-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .text {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-bg);
+  border-radius: 12px;
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 .amount-row {
   display: flex;
@@ -153,6 +153,9 @@ function save(): void {
   gap: 6px;
   border-bottom: 2px solid var(--color-border);
   padding-bottom: 4px;
+}
+.amount-row:focus-within {
+  border-bottom-color: var(--color-primary);
 }
 .peso {
   font-size: 18px;
@@ -177,30 +180,53 @@ function save(): void {
   margin-top: 4px;
 }
 .delete {
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 22px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  border: 1px solid var(--color-danger);
+  border: 1.5px solid var(--color-danger);
   color: var(--color-danger);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 .cancel {
   flex: 1;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+.empty-acct {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--color-border);
+  border-radius: 12px;
+}
+.empty-msg {
+  font-size: var(--text-sm);
+  color: var(--color-textDim);
+}
+.acct-link {
+  flex: none;
   min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--color-primary);
+  font-size: var(--text-sm);
+  font-weight: 700;
 }
 .save {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .save:disabled {

@@ -73,22 +73,18 @@ const revealed = useReveal(() => lines.value.length > 0);
       </span>
     </div>
 
-    <span class="foot mono">each account in its essence colour · current month dashed, excluded from comparisons</span>
+    <span class="foot">each account in its essence colour · current month dashed, excluded from comparisons</span>
   </section>
 </template>
 
 <style scoped>
 .account-lines {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 12px;
-  background: var(--color-surface);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 .tag {
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-textDim);
@@ -136,7 +132,7 @@ const revealed = useReveal(() => lines.value.length > 0);
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .dash {
@@ -146,7 +142,7 @@ const revealed = useReveal(() => lines.value.length > 0);
   background: var(--essence);
 }
 .foot {
-  font-size: 8px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 </style>

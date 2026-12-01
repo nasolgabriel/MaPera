@@ -11,7 +11,7 @@ import type { Goal } from '../db/repositories/types';
 const props = defineProps<{ goal: Goal }>();
 const emit = defineEmits<{ confirm: [sourceId: string, amount: number]; close: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
@@ -46,12 +46,12 @@ async function confirm(): Promise<void> {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" :aria-label="`Add to ${goal.name}`">
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="`Add to ${goal.name}`">
       <h2 class="title">Add to {{ goal.name }}</h2>
 
       <label class="field">
-        <span class="field-label mono">amount</span>
+        <span class="field-label">Amount</span>
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
@@ -65,7 +65,7 @@ async function confirm(): Promise<void> {
       </label>
 
       <label class="field">
-        <span class="field-label mono">from</span>
+        <span class="field-label">From</span>
         <select v-model="sourceId" class="source" aria-label="Source account">
           <option v-for="a in sourceAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
         </select>
@@ -82,41 +82,19 @@ async function confirm(): Promise<void> {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .field-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .amount-row {
@@ -125,6 +103,9 @@ async function confirm(): Promise<void> {
   gap: 6px;
   border-bottom: 2px solid var(--color-border);
   padding-bottom: 4px;
+}
+.amount-row:focus-within {
+  border-bottom-color: var(--color-primary);
 }
 .peso {
   font-size: 20px;
@@ -145,17 +126,17 @@ async function confirm(): Promise<void> {
 }
 .source {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-bg);
+  border-radius: 12px;
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 .preview {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-accentText); /* saffron money moment */
 }
@@ -166,19 +147,19 @@ async function confirm(): Promise<void> {
 }
 .cancel {
   flex: 1;
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .add {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .add:disabled {

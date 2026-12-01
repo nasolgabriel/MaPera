@@ -11,11 +11,11 @@ const store = useLedgerStore();
 const editing = ref<Account | 'new' | null>(null);
 
 const TYPE_LABEL: Record<Account['type'], string> = {
-  cash: 'cash',
-  ewallet: 'e-wallet',
-  bank: 'bank',
-  investment: 'investment',
-  credit_card: 'credit card',
+  cash: 'Cash',
+  ewallet: 'E-wallet',
+  bank: 'Bank',
+  investment: 'Investment',
+  credit_card: 'Credit card',
 };
 
 const rows = computed(() => store.accounts.filter((a) => !a.archived));
@@ -23,11 +23,23 @@ const rows = computed(() => store.accounts.filter((a) => !a.archived));
 function peso(centavos: number): string {
   const sign = centavos < 0 ? '−' : '';
   const pesos = Math.abs(centavos) / 100;
-  return `${sign}₱ ${pesos.toLocaleString('en-PH', { minimumFractionDigits: pesos % 1 === 0 ? 0 : 2, maximumFractionDigits: 2 })}`;
+  return `${sign}₱ ${pesos.toLocaleString('en-PH', {
+    minimumFractionDigits: pesos % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
 }
 
 function balanceText(account: Account): string {
   return peso(store.accountBalances.get(account.id) ?? 0);
+}
+
+function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase();
 }
 
 async function onSave(account: Account): Promise<void> {
@@ -46,31 +58,43 @@ onMounted(async () => {
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">Accounts</h1>
     </header>
+
     <p class="lede">
-      Each account carries one of six essence colours (§5). The app derives four shades of
-      your pick and uses them for that account's row accent, balance and chart line.
+      Pick one of six account colors. MaPera derives harmonic shades for chips, rows, and growth
+      charts.
     </p>
 
-    <ul class="accounts">
-      <li v-for="a in rows" :key="a.id">
-        <button class="acct essence" :style="essenceVars(a.essence_color)" @click="editing = a">
-          <span class="left">
-            <span class="name">{{ a.name }}</span>
-            <span class="meta mono">{{ TYPE_LABEL[a.type] }}</span>
-          </span>
-          <span class="right">
-            <span class="balance amount">{{ balanceText(a) }}</span>
-            <span class="ladder" aria-hidden="true">
-              <i v-for="(shade, i) in essenceShades(a.essence_color)" :key="i" :style="{ background: shade }"></i>
-            </span>
-          </span>
-        </button>
-      </li>
-    </ul>
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Active accounts ({{ rows.length }})</h2>
+      </div>
 
-    <p v-if="rows.length === 0" class="empty">No accounts yet. Add the first one below.</p>
+      <div v-if="rows.length > 0" class="ui-card-flush">
+        <ul class="accounts ui-divider-list">
+          <li v-for="a in rows" :key="a.id">
+            <button type="button" class="acct essence" :style="essenceVars(a.essence_color)" @click="editing = a">
+              <span class="lead">
+                <span class="acct-avatar" aria-hidden="true">{{ initials(a.name) }}</span>
+                <span class="left">
+                  <span class="name">{{ a.name }}</span>
+                  <span class="meta">{{ TYPE_LABEL[a.type] }}</span>
+                </span>
+              </span>
+              <span class="right">
+                <span class="balance amount">{{ balanceText(a) }}</span>
+                <span class="ladder" aria-hidden="true">
+                  <i v-for="(shade, i) in essenceShades(a.essence_color)" :key="i" :style="{ background: shade }"></i>
+                </span>
+              </span>
+            </button>
+          </li>
+        </ul>
+      </div>
 
-    <button class="new-btn" @click="editing = 'new'">New account</button>
+      <p v-else class="empty ui-card">No accounts yet. Add the first one below.</p>
+    </section>
+
+    <button type="button" class="new-btn" @click="editing = 'new'">New account</button>
 
     <AccountEditorSheet
       v-if="editing !== null"
@@ -85,90 +109,117 @@ onMounted(async () => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 14px 16px 120px;
+  padding: 12px 16px calc(108px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
+
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
+
 .lede {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: var(--text-base);
+  line-height: 1.5;
   color: var(--color-textDim);
 }
-.accounts {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+
 .acct {
   width: 100%;
-  min-height: 56px;
-  padding: 10px 12px;
+  min-height: 66px;
+  padding: 12px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  border: 1px solid var(--color-border);
-  border-left: 4px solid var(--essence);
-  border-radius: 12px;
-  background: var(--color-surface);
+  gap: 12px;
   color: var(--color-text);
   text-align: left;
+  transition: opacity var(--dur-press) var(--ease-standard);
 }
+
+.acct:active {
+  opacity: 0.72;
+}
+
+.lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.acct-avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--essence);
+  color: #FFFFFF;
+  font-size: var(--text-xs);
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .left {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
+
 .name {
-  font-size: 13px;
+  font-size: var(--text-md);
   font-weight: 700;
 }
+
 .meta {
-  font-size: 10px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .right {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
+  gap: 6px;
+  flex: none;
 }
+
 .balance {
-  font-size: 13px;
-  color: var(--essence);
+  font-size: var(--text-md);
+  color: var(--color-text);
 }
+
 .ladder {
   display: flex;
-  gap: 2px;
+  gap: 3px;
 }
+
 .ladder i {
   width: 14px;
   height: 5px;
-  border-radius: 2px;
+  border-radius: 3px;
 }
+
 .empty {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-base);
   color: var(--color-textDim);
 }
+
 .new-btn {
-  align-self: flex-start;
-  padding: 0 16px;
-  border-radius: 22px;
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 </style>

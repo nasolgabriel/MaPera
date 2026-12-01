@@ -8,7 +8,7 @@ import type { Account } from '../db/repositories/types';
 const props = defineProps<{ account: Account | null }>();
 const emit = defineEmits<{ save: [account: Account]; close: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('close'));
 
 const TYPES: ReadonlyArray<{ id: Account['type']; label: string }> = [
   { id: 'cash', label: 'cash' },
@@ -17,6 +17,15 @@ const TYPES: ReadonlyArray<{ id: Account['type']; label: string }> = [
   { id: 'investment', label: 'investment' },
   { id: 'credit_card', label: 'credit' },
 ];
+
+const COLOR_NAMES: Record<string, string> = {
+  '#B3282D': 'Red',
+  '#1E3A6E': 'Navy',
+  '#0D7A3F': 'Green',
+  '#F6B51E': 'Saffron',
+  '#7A3FD0': 'Purple',
+  '#E8641B': 'Orange',
+};
 
 const isEdit = computed(() => props.account !== null);
 
@@ -72,17 +81,17 @@ function save(): void {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" :aria-label="isEdit ? 'Edit account' : 'New account'">
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="isEdit ? 'Edit account' : 'New account'">
       <h2 class="title">{{ isEdit ? 'Edit account' : 'New account' }}</h2>
 
       <label class="field">
-        <span class="field-label mono">name</span>
+        <span class="field-label">Name</span>
         <input v-model="name" class="text" placeholder="e.g. BPI Savings" aria-label="Account name" />
       </label>
 
       <div class="field">
-        <span class="field-label mono">type</span>
+        <span class="field-label">Type</span>
         <div class="types">
           <button
             v-for="t in TYPES"
@@ -98,7 +107,7 @@ function save(): void {
       </div>
 
       <div class="field">
-        <span class="field-label mono">essence color · 6 predefined, no free hex</span>
+        <span class="field-label">Account color</span>
         <div class="swatches">
           <button
             v-for="c in essenceColors"
@@ -106,7 +115,7 @@ function save(): void {
             class="swatch"
             :class="{ picked: color === c }"
             :style="{ background: c }"
-            :aria-label="`Essence colour ${c}`"
+            :aria-label="`Account color ${COLOR_NAMES[c] ?? c}`"
             :aria-pressed="color === c"
             @click="color = c"
           ></button>
@@ -114,11 +123,11 @@ function save(): void {
         <div class="shades" :style="shadeVars">
           <span v-for="(shade, i) in ladder" :key="i" class="shade" :style="{ background: shade }"></span>
         </div>
-        <span class="hint mono">derived shades → chips, row accents, chart lines</span>
+        <span class="hint">Shades used on chips, rows, and charts</span>
       </div>
 
       <label class="field">
-        <span class="field-label mono">starting balance</span>
+        <span class="field-label">Starting balance</span>
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
@@ -132,7 +141,7 @@ function save(): void {
       </label>
 
       <div v-if="isCard" class="card-block">
-        <span class="field-label mono">credit card details</span>
+        <span class="field-label">Credit card details</span>
         <label class="row-field">
           <span class="row-label">credit limit</span>
           <span class="row-input mono">₱ <input v-model="limitText" inputmode="decimal" placeholder="0" aria-label="Credit limit" /></span>
@@ -162,52 +171,30 @@ function save(): void {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .field-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .text {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-bg);
+  border-radius: 12px;
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 .types {
   display: flex;
@@ -216,16 +203,17 @@ function save(): void {
 }
 .type {
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: 12px;
-  background: var(--color-muted);
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
   color: var(--color-text);
-  font-size: 11px;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .type.active {
   background: var(--color-primary);
-  color: #fff;
-  font-weight: 600;
+  color: var(--color-onPrimary);
+  font-weight: 700;
 }
 .swatches {
   display: flex;
@@ -255,33 +243,33 @@ function save(): void {
   border-radius: 6px;
 }
 .hint {
-  font-size: 9px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .card-block {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  border-top: 1px dashed var(--color-border);
-  padding-top: 10px;
+  gap: 8px;
+  border-top: 1px solid var(--divider-subtle);
+  padding-top: 12px;
 }
 .row-pair {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .row-pair .row-field {
   flex: 1;
 }
 .row-field {
   min-height: 44px;
-  padding: 0 10px;
-  border-radius: 8px;
-  background: var(--color-muted);
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: var(--text-sm);
 }
 .row-label {
   color: var(--color-textDim);
@@ -290,7 +278,7 @@ function save(): void {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
 }
 .row-input input {
@@ -343,19 +331,19 @@ function save(): void {
 }
 .cancel {
   flex: 1;
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .save {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .save:disabled {

@@ -10,7 +10,10 @@ const store = useLedgerStore();
 
 function pesoWhole(centavos: number): string {
   const abs = Math.abs(centavos);
-  const opts = abs % 100 === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const opts =
+    abs % 100 === 0
+      ? { maximumFractionDigits: 0 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   return `${centavos < 0 ? '−' : ''}₱${(abs / 100).toLocaleString('en-PH', opts)}`;
 }
 
@@ -33,7 +36,7 @@ const revealed = useReveal(() => store.streakWeekBars.length > 0);
 
 const rateLine = computed(() => {
   const cur = store.savingsRateInfo;
-  if (cur === null) return 'no income logged this month';
+  if (cur === null) return 'No income logged this month';
   const pct = cur.pct.toFixed(cur.pct % 1 === 0 ? 0 : 1);
   const delta = store.savingsRateDelta;
   if (delta === null) return `${pct}% of income`;
@@ -44,12 +47,12 @@ const rateLine = computed(() => {
 
 function milestoneMeta(row: MilestoneRow): string {
   if (row.reached) {
-    if (row.monthsTaken === null) return 'reached';
-    if (row.monthsTaken === 0) return 'reached in the first month';
-    return `took ${row.monthsTaken} ${row.monthsTaken === 1 ? 'month' : 'months'}`;
+    if (row.monthsTaken === null) return 'Reached';
+    if (row.monthsTaken === 0) return 'Reached in first month';
+    return `Took ${row.monthsTaken} ${row.monthsTaken === 1 ? 'month' : 'months'}`;
   }
   if (row.next && row.toGo !== null) return `${pesoWhole(row.toGo)} to go`;
-  return 'locked';
+  return 'Locked';
 }
 
 const sweeping = ref(false);
@@ -71,65 +74,78 @@ onMounted(async () => {
       <h1 class="title">Growth</h1>
     </header>
 
-    <section class="card">
-      <div class="card-head">
-        <span class="card-title">Saving streak</span>
-        <span class="streak-count amount">{{ streakLabel }}</span>
+    <!-- Division 1: Weekly Streak & Monthly Rate -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Consistency</h2>
       </div>
-      <div v-if="store.streakWeekBars.length > 0" class="bars" :class="{ revealed }">
-        <div
-          v-for="(w, i) in store.streakWeekBars"
-          :key="w.week"
-          class="bar"
-          :class="{ current: w.current, swept: w.swept }"
-          :style="{ '--stagger': `${i * 35}ms` }"
-          :title="`${w.week} · ${pesoWhole(w.sNet)} saved${w.swept ? ' · swept ×2' : ''}`"
-        >
-          <span v-if="w.swept" class="bar-badge mono">×2</span>
+
+      <div class="ui-card streak-card">
+        <div class="card-head">
+          <span class="card-title">Saving streak</span>
+          <span class="streak-count amount">{{ streakLabel }}</span>
         </div>
+        <div v-if="store.streakWeekBars.length > 0" class="bars" :class="{ revealed }">
+          <div
+            v-for="(w, i) in store.streakWeekBars"
+            :key="w.week"
+            class="bar"
+            :class="{ current: w.current, swept: w.swept }"
+            :style="{ '--stagger': `${i * 35}ms` }"
+            :title="`${w.week} · ${pesoWhole(w.sNet)} saved${w.swept ? ' · swept ×2' : ''}`"
+          >
+            <span v-if="w.swept" class="bar-badge mono">×2</span>
+          </div>
+        </div>
+        <p v-else class="empty">No saving week yet — move any amount into savings to start one.</p>
+        <p class="card-note">a week counts when you add to savings — not when you open the app</p>
       </div>
-      <p v-else class="empty mono">No saving week yet — move any amount into savings to start one.</p>
-      <p class="card-note mono">a week counts when you add to savings — not when you open the app</p>
-    </section>
 
-    <section class="card rate-card">
-      <div class="rate-text">
-        <span class="card-title">Savings rate · {{ monthName(store.liveMonth) }}</span>
-        <span class="card-sub mono">{{ rateLine }}</span>
+      <div class="ui-card rate-card">
+        <div class="rate-text">
+          <span class="card-title">Savings rate · {{ monthName(store.liveMonth) }}</span>
+          <span class="card-sub">{{ rateLine }}</span>
+        </div>
+        <span v-if="store.savingsRateInfo" class="level" :class="store.savingsRateInfo.level.toLowerCase()">
+          {{ store.savingsRateInfo.level.toUpperCase() }}
+        </span>
+        <span v-else class="level none mono">—</span>
       </div>
-      <span v-if="store.savingsRateInfo" class="level" :class="store.savingsRateInfo.level.toLowerCase()">
-        {{ store.savingsRateInfo.level.toUpperCase() }}
-      </span>
-      <span v-else class="level none mono">—</span>
     </section>
 
-    <section class="card">
-      <span class="card-title">Milestones</span>
-      <ul class="milestones">
-        <li
-          v-for="row in store.milestoneRows"
-          :key="row.amount"
-          class="milestone"
-          :class="{ reached: row.reached, next: row.next, locked: !row.reached && !row.next }"
-        >
-          <span class="milestone-name">
-            {{ milestoneLabel(row.amount) }}
-            <span v-if="row.reached" class="check" aria-hidden="true">✓</span>
-          </span>
-          <span class="milestone-meta mono">{{ milestoneMeta(row) }}</span>
-        </li>
-      </ul>
-    </section>
-
+    <!-- Division 2: Under-Budget Sweep Offer -->
     <section v-if="store.underBudgetSweep" class="sweep-card">
       <div class="sweep-text">
         <strong>
           {{ monthName(store.underBudgetSweep.month) }} ended
           {{ pesoWhole(store.underBudgetSweep.leftover) }} under budget.
         </strong>
-        <span class="sweep-sub mono">sweep counts ×2 toward streak</span>
+        <span class="sweep-sub">Sweep counts ×2 toward streak</span>
       </div>
-      <button class="sweep-btn" @click="sweeping = true">Sweep it</button>
+      <button type="button" class="sweep-btn" @click="sweeping = true">Sweep it</button>
+    </section>
+
+    <!-- Division 3: Milestones -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Milestones</h2>
+      </div>
+      <div class="ui-card-flush">
+        <ul class="milestones ui-divider-list">
+          <li
+            v-for="row in store.milestoneRows"
+            :key="row.amount"
+            class="milestone"
+            :class="{ reached: row.reached, next: row.next, locked: !row.reached && !row.next }"
+          >
+            <span class="milestone-name amount">
+              {{ milestoneLabel(row.amount) }}
+              <span v-if="row.reached" class="check" aria-hidden="true">✓</span>
+            </span>
+            <span class="milestone-meta">{{ milestoneMeta(row) }}</span>
+          </li>
+        </ul>
+      </div>
     </section>
 
     <SweepSheet
@@ -145,182 +161,205 @@ onMounted(async () => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 12px 16px calc(104px + var(--safe-bottom));
+  padding: 12px 16px calc(108px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: 11px;
+  gap: 16px;
 }
+
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
-.card {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 12px;
+
+.streak-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
 }
+
 .card-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
 }
+
 .card-title {
-  font-size: 12px;
+  font-size: var(--text-md);
   font-weight: 700;
 }
+
 .card-sub {
-  font-size: 9px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .card-note {
   margin: 0;
-  font-size: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--divider-subtle);
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
+
 .streak-count {
-  font-size: 13px;
+  font-size: var(--text-lg);
   font-weight: 800;
   color: var(--color-accentText);
 }
+
 .bars {
   display: flex;
-  gap: 5px;
+  gap: 6px;
 }
+
 .bar {
   position: relative;
   flex: 1;
-  max-width: 42px;
-  height: 26px;
-  border-radius: 6px;
+  max-width: 44px;
+  height: 30px;
+  border-radius: 8px;
   background: var(--color-accent);
   transform: scaleY(0);
   transform-origin: bottom;
   transition: transform var(--dur-reveal) var(--ease-standard) var(--stagger, 0ms);
 }
+
 .bars.revealed .bar {
   transform: scaleY(1);
 }
+
 .bar.current {
   outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
+
 .bar-badge {
   position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 8px;
-  font-weight: 700;
-  color: #16213a;
+  font-size: var(--text-xs);
+  font-weight: 800;
+  color: var(--color-onAccent);
 }
+
 .empty {
   margin: 0;
-  font-size: 10px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .rate-card {
+  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
+
 .rate-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
 }
+
 .level {
   flex: none;
-  padding: 6px 12px;
-  border-radius: 12px;
-  font-size: 11px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
   font-weight: 800;
-  color: #16213a;
+  color: var(--color-onAccent);
 }
+
 .level.gold {
   background: var(--color-accent);
 }
+
 .level.silver {
-  background: var(--color-muted);
+  background: var(--surface-subtle);
   color: var(--color-text);
 }
+
 .level.bronze {
-  background: var(--color-muted);
+  background: var(--surface-subtle);
   color: var(--color-textDim);
 }
+
 .level.none {
   background: transparent;
   color: var(--color-textDim);
 }
-.milestones {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+
 .milestone {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
-  font-size: 11px;
+  padding: 13px 0;
+  font-size: var(--text-base);
 }
-.milestone.next .milestone-name {
-  font-weight: 700;
+
+.milestone-name {
+  font-size: var(--text-md);
 }
+
 .milestone.next .milestone-meta {
   color: var(--color-accentText);
+  font-weight: 700;
 }
+
 .milestone.locked {
   color: var(--color-textDim);
-  opacity: 0.7;
+  opacity: 0.72;
 }
+
 .milestone-meta {
-  font-size: 9px;
+  font-size: var(--text-sm);
   color: var(--color-textDim);
 }
+
 .check {
-  color: #0d7a3f;
+  color: var(--color-success);
+  margin-left: 4px;
 }
+
 .sweep-card {
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface));
-  padding: 12px;
+  border-radius: 18px;
+  background: var(--surface-accent-tint);
+  padding: 15px 16px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
-:root[data-theme='dark'] .sweep-card {
-  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-surface));
-}
+
 .sweep-text {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: 1.45;
   min-width: 0;
 }
+
 .sweep-sub {
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
+
 .sweep-btn {
   flex: none;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 16px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 10px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-sm);
   font-weight: 700;
   white-space: nowrap;
 }

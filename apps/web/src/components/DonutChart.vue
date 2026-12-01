@@ -15,7 +15,7 @@ const props = withDefaults(
     size?: number; // css px
     trackColor?: string;
   }>(),
-  { size: 180, trackColor: '#E6EAF1' },
+  { size: 180, trackColor: 'var(--color-border)' },
 );
 
 const emit = defineEmits<{ select: [key: string] }>();
@@ -93,11 +93,14 @@ const arcs = computed(() => {
 }
 .slice {
   cursor: pointer;
-  outline: none;
 }
 .slice:hover,
 .slice:focus-visible {
   opacity: 0.85;
+}
+.slice:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 .center {
   position: absolute;

@@ -158,10 +158,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
 
 <style scoped>
 .month-bars {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 12px;
-  background: var(--color-surface);
+  padding: 0;
 }
 .head {
   display: flex;
@@ -170,13 +167,13 @@ const ariaText = computed(() => tooltipText.value || props.label);
   gap: 8px;
 }
 .tag {
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-textDim);
 }
 .change {
-  font-size: 9px;
+  font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-textDim);
 }
@@ -229,7 +226,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
   fill: var(--color-accent); /* selected month = a money moment (§5); no cap semantic here */
 }
 .bar.negative {
-  fill: #b3282d;
+  fill: var(--color-danger);
   transform-origin: top; /* negatives hang from the zero line — wipe downward, away from zero */
 }
 .bar.selected.negative {
@@ -243,7 +240,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
   vector-effect: non-scaling-stroke;
 }
 .bar.partial.negative {
-  stroke: #b3282d;
+  stroke: var(--color-danger);
 }
 .bar.partial.selected {
   stroke: var(--color-accent); /* keep the selected accent even on the outlined live month */
@@ -260,7 +257,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
 .axis span {
   flex: 1;
   text-align: center;
-  font-size: 8px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .axis span.now {

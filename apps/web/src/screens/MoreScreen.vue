@@ -1,27 +1,168 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { RouterLink } from 'vue-router';
+import { exportTextFile } from '../backup/fileTransfer';
+import CategoryIcon from '../components/CategoryIcon.vue';
+import { useLedgerStore } from '../stores/ledger';
+import { useThemeStore } from '../stores/theme';
+import type { ThemePreference } from '../theme/tokens';
+
+const store = useLedgerStore();
+const theme = useThemeStore();
+const csvNotice = ref<string | null>(null);
+
+const THEMES: Array<{ value: ThemePreference; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+async function exportCsv(): Promise<void> {
+  csvNotice.value = null;
+  try {
+    const csv = await store.exportTransactionsCsv();
+    const stamp = store.today || new Date().toISOString().slice(0, 10);
+    const filename = `mapera-transactions-${stamp}.csv`;
+    const outcome = await exportTextFile(filename, csv, 'text/csv;charset=utf-8');
+    csvNotice.value = outcome === 'shared' ? `Ready to save ${filename}.` : `Downloaded ${filename}.`;
+  } catch {
+    csvNotice.value = 'Could not export CSV.';
+  }
+}
 </script>
 
 <template>
   <main class="screen">
     <h1 class="title">More</h1>
 
-    <nav class="list">
-      <RouterLink class="row" to="/accounts">
-        <span>Accounts</span>
-        <span class="chevron" aria-hidden="true">›</span>
-      </RouterLink>
-      <RouterLink class="row" to="/items">
-        <span>Saved items library</span>
-        <span class="chevron" aria-hidden="true">›</span>
-      </RouterLink>
-      <RouterLink class="row accent" to="/discounts">
-        <span>Fare discounts</span>
-        <span class="chevron" aria-hidden="true">›</span>
-      </RouterLink>
-    </nav>
+    <!-- Division 1: Money & Setup -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Money &amp; Setup</h2>
+      </div>
+      <nav class="ui-card-flush ui-divider-list" aria-label="Money and setup">
+        <RouterLink class="row" to="/accounts">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="wallet" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Accounts</span>
+              <span class="row-sub">Balances, colors, and credit cards</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
 
-    <p class="placeholder">Categories, lock, theme and backup land in later sessions.</p>
+        <RouterLink class="row" to="/caps">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="sliders" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Budget caps</span>
+              <span class="row-sub">Monthly category spending limits</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
+
+        <RouterLink class="row" to="/items">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="bookmark" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Saved items library</span>
+              <span class="row-sub">Quick-fill prices for frequent logs</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
+      </nav>
+    </section>
+
+    <!-- Division 2: Everyday Tools -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Everyday Tools</h2>
+      </div>
+      <nav class="ui-card-flush ui-divider-list" aria-label="Everyday tools">
+        <RouterLink class="row" to="/discounts">
+          <span class="row-lead">
+            <span class="ui-icon-circle accent-badge"><CategoryIcon name="percent" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Fare discounts</span>
+              <span class="row-sub">20% Student, Senior, and PWD fare calculator</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
+      </nav>
+    </section>
+
+    <!-- Division 3: Appearance -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Appearance</h2>
+      </div>
+      <div class="ui-card theme-card">
+        <span class="row-lead">
+          <span class="ui-icon-circle"><CategoryIcon name="sun" :size="19" /></span>
+          <span class="row-title">Theme</span>
+        </span>
+        <div class="theme-pills" role="group" aria-label="Theme">
+          <button
+            v-for="opt in THEMES"
+            :key="opt.value"
+            type="button"
+            class="theme-pill"
+            :class="{ active: theme.preference === opt.value }"
+            :aria-pressed="theme.preference === opt.value"
+            @click="theme.setPreference(opt.value)"
+          >
+            {{ opt.label }}
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Division 4: Security & Data -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Security &amp; Data</h2>
+      </div>
+      <nav class="ui-card-flush ui-divider-list" aria-label="Security and data">
+        <RouterLink class="row" to="/lock">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="shield" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">PIN &amp; biometric lock</span>
+              <span class="row-sub">Protect app open and encrypt ledger</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
+
+        <RouterLink class="row" to="/backup">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="database" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Backup &amp; restore</span>
+              <span class="row-sub">Encrypted JSON backup and restore</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
+
+        <button type="button" class="row" @click="exportCsv">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="download" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Export CSV</span>
+              <span class="row-sub">Download transactions for spreadsheets</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </button>
+      </nav>
+    </section>
+
+    <p v-if="csvNotice !== null" class="notice">{{ csvNotice }}</p>
   </main>
 </template>
 
@@ -29,49 +170,113 @@ import { RouterLink } from 'vue-router';
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 14px 16px 120px;
+  padding: 14px 16px calc(108px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 18px;
 }
+
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-xl);
   font-weight: 800;
+  letter-spacing: -0.02em;
 }
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+
 .row {
-  min-height: 44px;
-  padding: 0 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-surface);
+  gap: 12px;
   color: var(--color-text);
-  font-size: 13px;
+  text-align: left;
   text-decoration: none;
+  transition: opacity var(--dur-press) var(--ease-standard);
 }
-.row.accent {
-  background: var(--color-accent);
-  border-color: var(--color-accent);
-  color: #16213a;
+
+.row:active {
+  opacity: 0.72;
+}
+
+.row-lead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.accent-badge {
+  background: var(--surface-accent-tint);
+  color: var(--color-accentText);
+}
+
+.row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.row-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.row-sub {
+  font-size: var(--text-sm);
+  color: var(--color-textDim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.theme-pills {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+}
+
+.theme-pill {
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  color: var(--color-textDim);
+  font-size: var(--text-sm);
   font-weight: 700;
 }
-.row.accent .chevron {
-  color: #16213a;
+
+.theme-pill.active {
+  background: var(--color-primary);
+  color: var(--color-onPrimary);
 }
+
 .chevron {
+  flex: none;
   color: var(--color-textDim);
 }
-.placeholder {
+
+.notice {
   margin: 0;
-  font-size: 12px;
-  color: var(--color-textDim);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  font-size: var(--text-sm);
+  color: var(--color-text);
 }
 </style>

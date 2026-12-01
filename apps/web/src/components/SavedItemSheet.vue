@@ -7,8 +7,9 @@ import type { SavedItem } from '../db/repositories/types';
 const props = defineProps<{ item: SavedItem | null }>();
 const emit = defineEmits<{ save: [item: SavedItem]; remove: [id: string]; close: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
+const confirmingDelete = ref(false);
 
 const name = ref(props.item?.name ?? '');
 const description = ref(props.item?.description ?? '');
@@ -38,6 +39,14 @@ function pickKind(k: SavedItem['kind']): void {
 
 const canSave = computed(() => name.value.trim() !== '' && priceCentavos.value > 0);
 
+function requestDelete(): void {
+  if (!confirmingDelete.value) {
+    confirmingDelete.value = true;
+    return;
+  }
+  emit('remove', props.item!.id);
+}
+
 function save(): void {
   if (!canSave.value) return;
   emit('save', {
@@ -55,17 +64,17 @@ function save(): void {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" :aria-label="isEdit ? 'Edit saved item' : 'New saved item'">
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="isEdit ? 'Edit saved item' : 'New saved item'">
       <h2 class="title">{{ isEdit ? 'Edit item' : 'New item' }}</h2>
 
       <label class="field">
-        <span class="field-label mono">name</span>
+        <span class="field-label">Name</span>
         <input v-model="name" class="text" placeholder="e.g. Ligo Sardines" aria-label="Item name" />
       </label>
 
       <label class="field">
-        <span class="field-label mono">description (optional)</span>
+        <span class="field-label">Description (optional)</span>
         <input
           v-model="description"
           class="text"
@@ -75,7 +84,7 @@ function save(): void {
       </label>
 
       <label class="field">
-        <span class="field-label mono">usual price</span>
+        <span class="field-label">Usual price</span>
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
@@ -89,7 +98,7 @@ function save(): void {
       </label>
 
       <div class="field">
-        <span class="field-label mono">kind</span>
+        <span class="field-label">Kind</span>
         <div class="kinds">
           <button
             v-for="k in (['expense', 'income'] as const)"
@@ -103,7 +112,7 @@ function save(): void {
       </div>
 
       <label class="field">
-        <span class="field-label mono">category</span>
+        <span class="field-label">Category</span>
         <select v-model="categoryId" class="text" aria-label="Category">
           <option value="">Uncategorized</option>
           <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -115,9 +124,9 @@ function save(): void {
           v-if="isEdit"
           class="delete"
           aria-label="Delete saved item"
-          @click="emit('remove', item!.id)"
+          @click="requestDelete"
         >
-          Delete
+          {{ confirmingDelete ? 'Tap again to delete' : 'Delete' }}
         </button>
         <button class="cancel" @click="emit('close')">Cancel</button>
         <button class="save" :disabled="!canSave" @click="save">Save</button>
@@ -127,52 +136,30 @@ function save(): void {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .field-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .text {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-bg);
+  border-radius: 12px;
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 .amount-row {
   display: flex;
@@ -180,6 +167,9 @@ function save(): void {
   gap: 6px;
   border-bottom: 2px solid var(--color-border);
   padding-bottom: 4px;
+}
+.amount-row:focus-within {
+  border-bottom-color: var(--color-primary);
 }
 .peso {
   font-size: 18px;
@@ -205,15 +195,16 @@ function save(): void {
 .kind {
   flex: 1;
   min-height: 44px;
-  border-radius: 10px;
-  background: var(--color-muted);
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
   color: var(--color-text);
-  font-size: 12px;
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 .kind.active {
   background: var(--color-primary);
-  color: #fff;
-  font-weight: 600;
+  color: var(--color-onPrimary);
+  font-weight: 700;
 }
 .actions {
   display: flex;
@@ -221,30 +212,30 @@ function save(): void {
   margin-top: 4px;
 }
 .delete {
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 22px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
   background: transparent;
-  border: 1px solid var(--color-danger);
+  border: 1.5px solid var(--color-danger);
   color: var(--color-danger);
-  font-size: 12px;
+  font-size: var(--text-sm);
   font-weight: 700;
 }
 .cancel {
   flex: 1;
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .save {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .save:disabled {

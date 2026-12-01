@@ -8,7 +8,7 @@ import type { SweepOffer } from '../domain/gamification';
 const props = defineProps<{ offer: SweepOffer }>();
 const emit = defineEmits<{ confirm: [sourceId: string, destinationId: string]; close: [] }>();
 
-useSheetGuard();
+useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
@@ -48,31 +48,31 @@ function confirm(): void {
 </script>
 
 <template>
-  <div class="backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet" role="dialog" :aria-label="`Sweep ${monthLabel} leftover`">
+  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
+    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="`Sweep ${monthLabel} leftover`">
       <h2 class="title">Sweep {{ monthLabel }} leftover</h2>
 
       <div class="figure">
-        <span class="figure-label mono">moving into savings</span>
+        <span class="figure-label">Moving into savings</span>
         <span class="figure-amount amount">{{ peso.format(offer.leftover / 100) }}</span>
-        <span class="figure-note mono">counts ×2 toward your streak</span>
+        <span class="figure-note">counts ×2 toward your streak</span>
       </div>
 
       <label class="field">
-        <span class="field-label mono">from</span>
+        <span class="field-label">From</span>
         <select v-model="sourceId" class="picker" aria-label="Source account">
           <option v-for="a in sourceAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
         </select>
       </label>
 
       <label class="field">
-        <span class="field-label mono">into</span>
+        <span class="field-label">Into</span>
         <select v-model="destinationId" class="picker" aria-label="Destination savings account">
           <option v-for="a in destinationAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
         </select>
       </label>
 
-      <p v-if="destinationAccounts.length === 0" class="warn mono">
+      <p v-if="destinationAccounts.length === 0" class="warn">
         No savings account to sweep into yet.
       </p>
 
@@ -87,80 +87,57 @@ function confirm(): void {
 </template>
 
 <style scoped>
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  z-index: 30;
-}
-.sheet {
-  width: 100%;
-  max-width: 480px;
-  max-height: calc(100dvh - var(--safe-top) - 24px);
-  overflow-y: auto;
-  border-radius: 16px 16px 0 0;
-  background: var(--color-surface);
-  padding: 16px 16px calc(16px + var(--safe-bottom));
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
 .title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .figure {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  border-radius: 12px;
-  background: var(--color-muted);
-  padding: 12px;
+  gap: 4px;
+  border-radius: 16px;
+  background: var(--surface-subtle);
+  padding: 14px 16px;
 }
 .figure-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-xs);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .figure-amount {
-  font-size: 24px;
+  font-size: 26px;
   font-weight: 800;
   color: var(--color-accentText);
 }
 .figure-note {
-  font-size: 9px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
 }
 .field-label {
-  font-size: 9px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--color-textDim);
 }
 .picker {
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: var(--color-bg);
+  border-radius: 12px;
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 16px;
 }
 .warn {
   margin: 0;
-  font-size: 10px;
-  color: #b3282d;
+  font-size: var(--text-sm);
+  color: var(--color-danger);
 }
 .actions {
   display: flex;
@@ -169,19 +146,19 @@ function confirm(): void {
 }
 .cancel {
   flex: 1;
-  min-height: 44px;
-  border-radius: 22px;
-  background: var(--color-muted);
-  font-size: 12px;
-  font-weight: 600;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  font-size: var(--text-base);
+  font-weight: 700;
 }
 .sweep {
   flex: 2;
-  min-height: 44px;
-  border-radius: 22px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   background: var(--color-primary);
-  color: #fff;
-  font-size: 13px;
+  color: var(--color-onPrimary);
+  font-size: var(--text-base);
   font-weight: 700;
 }
 .sweep:disabled {

@@ -183,10 +183,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
 
 <style scoped>
 .line-chart {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  padding: 12px;
-  background: var(--color-surface);
+  padding: 0;
 }
 .head {
   display: flex;
@@ -195,13 +192,13 @@ const ariaText = computed(() => tooltipText.value || props.label);
   gap: 8px;
 }
 .tag {
-  font-size: 9px;
+  font-size: var(--text-xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--color-textDim);
 }
 .change {
-  font-size: 9px;
+  font-size: var(--text-xs);
   font-weight: 700;
   color: var(--color-textDim);
 }
@@ -209,7 +206,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
   color: var(--color-accentText); /* saving more is the good direction (§5 money moment) */
 }
 .change.down {
-  color: #b3282d;
+  color: var(--color-danger);
 }
 .host {
   position: relative;
@@ -296,7 +293,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
 .axis span {
   flex: 1;
   text-align: center;
-  font-size: 8px;
+  font-size: var(--text-xs);
   color: var(--color-textDim);
 }
 .axis span.now {
