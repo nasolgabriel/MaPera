@@ -19,5 +19,8 @@ export function createSweepsRepo(db: SqlDriver) {
     async remove(id: string): Promise<void> {
       await db.run('DELETE FROM sweeps WHERE id = ?', [id]);
     },
+    async removeByTransactionId(transactionId: string): Promise<void> {
+      await db.run('DELETE FROM sweeps WHERE transaction_id = ?', [transactionId]);
+    },
   };
 }

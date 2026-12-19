@@ -21,7 +21,10 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
 
   if (encrypted && secret.encryptExisting && secret.key !== null) {
     const stored = await sqlite.isSecretStored();
-    if (stored.result !== true) await sqlite.setEncryptionSecret(secret.key);
+    if (stored.result === true) {
+      await sqlite.clearEncryptionSecret();
+    }
+    await sqlite.setEncryptionSecret(secret.key);
   }
 
   const mode = !encrypted ? 'no-encryption' : secret.encryptExisting ? 'encryption' : 'secret';
@@ -34,13 +37,33 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
   await db.open();
   await db.execute(CREATE_TABLES_SQL);
 
+  let inTx = false;
+
   return {
     async run(sql: string, params: unknown[] = []) {
-      await db.run(sql, params as unknown[]);
+      await db.run(sql, params as unknown[], !inTx);
     },
     async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
       const result = await db.query(sql, params as unknown[]);
       return (result.values ?? []) as T[];
+    },
+    async transaction<T>(fn: () => Promise<T>): Promise<T> {
+      await db.beginTransaction();
+      inTx = true;
+      try {
+        const result = await fn();
+        await db.commitTransaction();
+        return result;
+      } catch (err) {
+        try {
+          await db.rollbackTransaction();
+        } catch {
+          // Preserve the original failure when rollback also throws.
+        }
+        throw err;
+      } finally {
+        inTx = false;
+      }
     },
     async close() {
       await db.close();

@@ -15,11 +15,11 @@ export function createTransactionsRepo(db: SqlDriver) {
       return rows[0] ?? null;
     },
     async list(): Promise<Transaction[]> {
-      return db.query<Transaction>('SELECT * FROM transactions ORDER BY date DESC');
+      return db.query<Transaction>('SELECT * FROM transactions ORDER BY date DESC, rowid DESC');
     },
     async listByAccount(accountId: string): Promise<Transaction[]> {
       return db.query<Transaction>(
-        'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ? ORDER BY date DESC',
+        'SELECT * FROM transactions WHERE account_id = ? OR to_account_id = ? ORDER BY date DESC, rowid DESC',
         [accountId, accountId],
       );
     },

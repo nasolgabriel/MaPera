@@ -23,6 +23,10 @@ export function setDbKey(key: string | null): void {
   dbKey = key;
 }
 
+export function hasDbKey(): boolean {
+  return dbKey !== null;
+}
+
 export async function encryptDatabase(key: string): Promise<void> {
   if (!encryptionSupported()) return;
   const parked = readParkedDbKey();
@@ -44,7 +48,7 @@ export async function rekeyDatabase(oldKey: string, newKey: string): Promise<voi
   dbKey = newKey;
 }
 
-async function closeDb(): Promise<void> {
+export async function closeDb(): Promise<void> {
   if (!dbPromise) return;
   const open = dbPromise;
   dbPromise = null;

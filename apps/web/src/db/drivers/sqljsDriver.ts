@@ -22,5 +22,18 @@ export async function createSqlJsDriver(): Promise<SqlDriver> {
       stmt.free();
       return rows;
     },
+    async transaction<T>(fn: () => Promise<T>): Promise<T> {
+      db.run('BEGIN');
+      try {
+        const result = await fn();
+        db.run('COMMIT');
+        return result;
+      } catch (err) {
+        try {
+          db.run('ROLLBACK');
+        } catch {}
+        throw err;
+      }
+    },
   };
 }

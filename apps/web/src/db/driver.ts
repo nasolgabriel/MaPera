@@ -4,5 +4,6 @@
 export interface SqlDriver {
   run(sql: string, params?: unknown[]): Promise<void>;
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  transaction?<T>(fn: () => Promise<T>): Promise<T>;
   close?(): Promise<void>;
 }
