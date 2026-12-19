@@ -65,9 +65,10 @@ describe('owed & utilization (§8.6)', () => {
     expect(utilization(540000, 3000000)).toBeCloseTo(18); // the wireframe's 18% of ₱30k
   });
 
-  it('returns null without a credit limit (§8.7 zero-guard, never NaN/Infinity)', () => {
+  it('returns null without a positive credit limit (§8.7 zero-guard, never NaN/Infinity · BUG-023)', () => {
     expect(utilization(540000, null)).toBeNull();
     expect(utilization(540000, 0)).toBeNull();
+    expect(utilization(540000, -100000)).toBeNull();
   });
 });
 
@@ -136,9 +137,9 @@ describe('interest warning (§7.8)', () => {
     expect(estimatedInterest(540000)).toBe(18900); // ₱5,400 × 3.5% = ₱189
   });
 
-  it('is zero when nothing is owed', () => {
-    expect(estimatedInterest(0)).toBe(0);
-    expect(estimatedInterest(-50000)).toBe(0);
+  it('returns null when nothing is owed (BUG-030)', () => {
+    expect(estimatedInterest(0)).toBeNull();
+    expect(estimatedInterest(-50000)).toBeNull();
   });
 });
 

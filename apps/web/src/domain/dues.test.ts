@@ -119,6 +119,31 @@ describe('dueThisMonth (§8.5)', () => {
     const broken = rec({ id: 'r-bad', template: 'not json', next_due: '2026-07-15' });
     expect(dueThisMonth([broken], [], '2026-07')).toEqual([]);
   });
+
+  it('shows a paid-off loan as paid: true in its final payment month, then excludes it in subsequent months (BUG-016)', () => {
+    const paidOffLoan = rec({
+      ...loan,
+      next_due: '2026-08-30',
+      remaining_payments: 0,
+    });
+    const finalTxn = txn({
+      id: 't-final',
+      recurring_id: paidOffLoan.id,
+      date: '2026-07-30',
+      amount: 230000,
+    });
+
+    // Final payment month (July): linked txn keeps it visible as paid: true.
+    const julyRows = dueThisMonth([paidOffLoan], [finalTxn], '2026-07');
+    expect(julyRows).toHaveLength(1);
+    expect(julyRows[0]).toMatchObject({ id: paidOffLoan.id, paid: true, loanRemaining: 0 });
+
+    // Subsequent month (August): next_due is 2026-08-30, no linked txn, remaining_payments <= 0 → excluded.
+    expect(dueThisMonth([paidOffLoan], [finalTxn], '2026-08')).toEqual([]);
+
+    // Negative remaining_payments with !linked is also excluded.
+    expect(dueThisMonth([{ ...paidOffLoan, remaining_payments: -1 }], [], '2026-08')).toEqual([]);
+  });
 });
 
 describe('dueNextMonth (§8.5 projection + diff note)', () => {

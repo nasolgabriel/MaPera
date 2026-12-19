@@ -133,6 +133,9 @@ export function dueThisMonth(
     const linked = transactions.some(
       (t) => t.recurring_id === r.id && t.date.slice(0, 7) === month,
     );
+    if (!linked && r.kind === 'loan' && r.remaining_payments !== null && r.remaining_payments <= 0) {
+      continue;
+    }
     const scheduledHere = r.next_due.slice(0, 7) === month;
     if (!linked && !scheduledHere) continue;
 

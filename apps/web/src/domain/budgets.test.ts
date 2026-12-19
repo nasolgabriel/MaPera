@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   budgetConsumed,
+  budgetDonutSummary,
   budgetRemaining,
   budgetUsed,
   categorySpent,
@@ -183,5 +184,48 @@ describe('spentByCategory — donut slices + invariant 3', () => {
 
   it('empty month → empty slice list (fresh-install zero state)', () => {
     expect(spentByCategory(accs, txns, '2026-01')).toEqual([]);
+  });
+});
+
+describe('budgetDonutSummary — BUG-013', () => {
+  it('keeps spentPct consistent with budgetRemaining & budgetConsumed when uncapped/uncategorized spend exists', () => {
+    const txns = [
+      expense('t1', 500000, 'cat-food', '2026-07-05'),       // capped: ₱5,000
+      expense('t2', 300000, 'cat-fun', '2026-07-06'),        // uncapped: ₱3,000
+      expense('t3', 200000, null, '2026-07-07'),             // uncategorized: ₱2,000
+    ];
+    const budgets = [
+      budget('b1', 'cat-food', 1000000, MONTH),
+      budget('b-prev', 'cat-fun', 500000, '2026-06'), // other month — must be ignored
+    ];
+    const cap = totalCap(budgets, MONTH);
+    const slices = spentByCategory(accounts, txns, MONTH);
+    const summary = budgetDonutSummary(slices, budgets, cap, MONTH);
+
+    expect(summary.totalSpent).toBe(1000000);
+    expect(summary.cappedSpent).toBe(500000);
+    expect(summary.spentPct).toBe(Math.round(budgetConsumed(accounts, txns, budgets, MONTH)! * 100));
+    expect(summary.spentPct).toBe(50);
+    expect(budgetRemaining(accounts, txns, budgets, MONTH)).toBe(500000);
+    // Slice fractions divide by max(capTotal, totalSpent) = 1,000,000
+    expect(summary.slices.find((s) => s.category_id === 'cat-food')!.fraction).toBeCloseTo(0.5);
+    expect(summary.slices.find((s) => s.category_id === null)!.fraction).toBeCloseTo(0.2);
+  });
+
+  it('uses max(capTotal, totalSpent) as slice denominator when overspent and returns null spentPct when capTotal is 0', () => {
+    const txns = [
+      expense('t1', 900000, 'cat-food', '2026-07-05'),
+      expense('t2', 600000, null, '2026-07-06'),
+    ];
+    const budgets = [budget('b1', 'cat-food', 1000000, MONTH)];
+    const over = budgetDonutSummary(spentByCategory(accounts, txns, MONTH), budgets, 1000000, MONTH);
+    expect(over.totalSpent).toBe(1500000);
+    expect(over.cappedSpent).toBe(900000);
+    expect(over.spentPct).toBe(90);
+    expect(over.slices[0]!.fraction).toBeCloseTo(900000 / 1500000);
+
+    const noCap = budgetDonutSummary(spentByCategory(accounts, txns, MONTH), [], 0, MONTH);
+    expect(noCap.spentPct).toBeNull();
+    expect(noCap.slices[0]!.fraction).toBeCloseTo(900000 / 1500000);
   });
 });

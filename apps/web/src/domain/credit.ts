@@ -88,10 +88,10 @@ export function amountOwed(account: Account, transactions: Transaction[]): numbe
 
 /**
  * utilization = owed / credit_limit × 100.   §8.6   (healthy ≤ 30)
- * No limit / limit 0 → null (§8.7: denominator 0 → "—", never NaN/Infinity).
+ * No limit / limit ≤ 0 → null (§8.7: denominator ≤ 0 → "—", never NaN/Infinity).
  */
 export function utilization(owed: number, creditLimit: number | null): number | null {
-  if (creditLimit === null || creditLimit === 0) return null;
+  if (creditLimit === null || creditLimit <= 0) return null;
   return (owed / creditLimit) * 100;
 }
 
@@ -155,10 +155,10 @@ export function points(spend: number, pointsRate: number | null): number | null 
 
 /**
  * Interest the unpaid balance is expected to attract this month (§7.8 rewards warning).
- * Nothing owed → 0; the rate is MONTHLY_INTEREST_RATE (see DEFINITIONS).
+ * Nothing owed (owed ≤ 0) → null; the rate is MONTHLY_INTEREST_RATE (see DEFINITIONS).
  */
-export function estimatedInterest(owed: number, rate = MONTHLY_INTEREST_RATE): number {
-  if (owed <= 0) return 0;
+export function estimatedInterest(owed: number, rate = MONTHLY_INTEREST_RATE): number | null {
+  if (owed <= 0) return null;
   return Math.round(owed * rate);
 }
 

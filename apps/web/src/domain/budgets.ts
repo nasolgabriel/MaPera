@@ -130,3 +130,47 @@ export function spentByCategory(
     .map(([category_id, amount]) => ({ category_id, amount }))
     .sort((a, b) => b.amount - a.amount);
 }
+
+export interface BudgetDonutSlice {
+  category_id: string | null;
+  amount: number;
+  fraction: number;
+}
+
+export interface BudgetDonutSummary {
+  totalSpent: number;
+  cappedSpent: number;
+  spentPct: number | null;
+  slices: BudgetDonutSlice[];
+}
+
+/**
+ * Budget home donut summary (§6.1 / §8.4).
+ * `spentPct` uses capped-category spend over `capTotal` (matching `budgetConsumed` and `budgetRemaining`),
+ * while slice fractions share the visual donut denominator `max(capTotal, totalSpent)`.
+ */
+export function budgetDonutSummary(
+  slices: CategorySpend[],
+  budgets: Budget[],
+  capTotal: number,
+  month?: string,
+): BudgetDonutSummary {
+  const totalSpent = slices.reduce((sum, s) => sum + s.amount, 0);
+  const monthBudgets = month ? budgets.filter((b) => b.month === month) : budgets;
+  const cappedIds = new Set(monthBudgets.map((b) => b.category_id));
+  const cappedSpent = slices
+    .filter((s) => s.category_id !== null && cappedIds.has(s.category_id))
+    .reduce((sum, s) => sum + s.amount, 0);
+  const spentPct = capTotal > 0 ? Math.round((cappedSpent / capTotal) * 100) : null;
+  const denominator = capTotal > 0 ? Math.max(capTotal, totalSpent) : totalSpent;
+  return {
+    totalSpent,
+    cappedSpent,
+    spentPct,
+    slices: slices.map((s) => ({
+      category_id: s.category_id,
+      amount: s.amount,
+      fraction: denominator > 0 ? s.amount / denominator : 0,
+    })),
+  };
+}
