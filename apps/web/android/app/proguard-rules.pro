@@ -21,3 +21,8 @@
 # Google Tink (pulled by androidx.security:security-crypto) compile-only JSR-305 annotations
 -dontwarn javax.annotation.Nullable
 -dontwarn javax.annotation.concurrent.GuardedBy
+
+# MaperaNative JavascriptInterface bridge
+-keepclassmembers class com.mapera.app.MainActivity$* {
+    @android.webkit.JavascriptInterface <methods>;
+}

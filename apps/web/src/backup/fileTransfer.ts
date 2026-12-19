@@ -5,8 +5,35 @@ export async function exportTextFile(
   content: string,
   mimeType: string,
 ): Promise<'shared' | 'downloaded'> {
+  const platform = Capacitor.getPlatform();
+
+  if (platform === 'android') {
+    if (typeof window !== 'undefined' && typeof window.MaperaNative?.shareTextFile === 'function') {
+      window.MaperaNative.shareTextFile(filename, content, mimeType);
+      return 'shared';
+    }
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.share === 'function' &&
+      typeof File !== 'undefined'
+    ) {
+      try {
+        const file = new File([content], filename, { type: mimeType });
+        if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+          return 'shared';
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          throw err;
+        }
+      }
+    }
+    throw new Error('Could not open Android share sheet.');
+  }
+
   if (
-    Capacitor.getPlatform() !== 'web' &&
+    platform !== 'web' &&
     typeof navigator !== 'undefined' &&
     typeof navigator.share === 'function' &&
     typeof File !== 'undefined'
