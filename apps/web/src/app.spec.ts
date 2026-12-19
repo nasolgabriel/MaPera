@@ -15,17 +15,24 @@ import { createTransactionsRepo } from './db/repositories/transactionsRepo'
 import type { SqlDriver } from './db/driver'
 import App from './App.vue'
 import { router } from './router'
-import { pinSeedClock } from './test/seedClock'
+import { SEED_TODAY, pinSeedClock } from './test/seedClock'
 import { useLockStore } from './stores/lock'
 import { useThemeStore } from './stores/theme'
 import { useLedgerStore } from './stores/ledger'
 
 // Screens call store.load() → getDb() on mount; point it at a fresh in-memory driver
 // so the smoke tests never touch the real jeep-sqlite/jsdom path.
-const { dbRef } = vi.hoisted(() => ({ dbRef: { current: null as SqlDriver | null } }))
+const { dbRef, dbKeyRef } = vi.hoisted(() => ({
+  dbRef: { current: null as SqlDriver | null },
+  dbKeyRef: { current: null as string | null },
+}))
 vi.mock('./db', () => ({
   getDb: async () => dbRef.current,
-  setDbKey: () => undefined,
+  setDbKey: (k: string | null) => {
+    dbKeyRef.current = k
+  },
+  hasDbKey: () => dbKeyRef.current !== null,
+  closeDb: async () => undefined,
   encryptDatabase: async () => undefined,
   rekeyDatabase: async () => undefined,
 }))
@@ -42,8 +49,9 @@ describe('app shell', () => {
     const wrapper = mount(App, {
       global: { plugins: [createPinia(), router] },
     })
-    // B3 Budget home: month switcher header + recents label are always rendered.
-    expect(wrapper.text()).toContain('recent')
+    // B3 Budget home: month switcher header + Activity section are always rendered.
+    expect(wrapper.text()).toContain('Activity')
+    expect(wrapper.text()).toContain('this month')
     expect(wrapper.find('.month-label').exists()).toBe(true)
   })
 
@@ -672,12 +680,13 @@ describe('PIN + biometric lock (C1)', () => {
 
   beforeEach(() => {
     localStorage.clear()
+    dbKeyRef.current = null
   })
 
   it('leaves the app open when no PIN has been set', async () => {
     const wrapper = await mountApp('/')
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('recent')
+    expect(wrapper.text()).toContain('Activity')
     expect(stored()).toBeNull()
   })
 
@@ -708,12 +717,12 @@ describe('PIN + biometric lock (C1)', () => {
 
     const wrapper = await mountApp('/')
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('recent')
+    expect(wrapper.text()).not.toContain('Activity')
     expect(wrapper.find('.hub').exists()).toBe(false)
 
     await typePin(wrapper, '9317')
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('recent')
+    expect(wrapper.text()).toContain('Activity')
   })
 
   it('rejects a wrong PIN and keeps the ledger hidden', async () => {
@@ -724,7 +733,7 @@ describe('PIN + biometric lock (C1)', () => {
 
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Wrong PIN')
-    expect(wrapper.text()).not.toContain('recent')
+    expect(wrapper.text()).not.toContain('Activity')
     expect(stored()!.failedAttempts).toBe(1)
   })
 
@@ -756,26 +765,48 @@ describe('PIN + biometric lock (C1)', () => {
     expect(stored()!.cooldownUntil).toBeNull()
   })
 
-  it('holds the session through a short trip away, relocks after the grace window', async () => {
+  it('holds the session through a short trip away, relocks after the grace window, and ignores window blur (BUG-025)', async () => {
     await enrol('9317')
 
     const wrapper = await mountApp('/')
     await typePin(wrapper, '9317')
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
 
-    const away = Date.now()
-    window.dispatchEvent(new Event('blur'))
-    vi.setSystemTime(new Date(away + 29_000))
-    window.dispatchEvent(new Event('focus'))
-    await flushPromises()
-    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+    const originalDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+    const setVisibility = (state: DocumentVisibilityState) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
 
-    window.dispatchEvent(new Event('blur'))
-    vi.setSystemTime(new Date(away + 61_000))
-    window.dispatchEvent(new Event('focus'))
-    await flushPromises()
-    expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('recent')
+    try {
+      // Regression (BUG-025): window blur alone must not arm relock.
+      const away = Date.now()
+      window.dispatchEvent(new Event('blur'))
+      vi.setSystemTime(new Date(away + 61_000))
+      window.dispatchEvent(new Event('focus'))
+      await flushPromises()
+      expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+
+      // Short background (< 30s) via visibilitychange stays unlocked.
+      const hiddenAt = Date.now()
+      setVisibility('hidden')
+      vi.setSystemTime(new Date(hiddenAt + 29_000))
+      setVisibility('visible')
+      await flushPromises()
+      expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+
+      // Background past the 30s grace window via visibilitychange locks.
+      setVisibility('hidden')
+      vi.setSystemTime(new Date(hiddenAt + 91_000))
+      setVisibility('visible')
+      await flushPromises()
+      expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
+      expect(wrapper.text()).not.toContain('Activity')
+    } finally {
+      if (originalDesc) Object.defineProperty(document, 'visibilityState', originalDesc)
+      else Reflect.deleteProperty(document, 'visibilityState')
+      wrapper.unmount()
+    }
   })
 
   it('turns the lock off only for the right PIN, and leaves the ledger encrypted', async () => {
@@ -871,6 +902,44 @@ describe('PIN + biometric lock (C1)', () => {
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(true)
     await typePin(wrapper, '9012')
     expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
+  })
+
+  it('resets Change PIN step on error and guards changePin/disableLock when throttled (BUG-015)', async () => {
+    await enrol('9317')
+
+    const wrapper = await mountApp('/')
+    await typePin(wrapper, '9317')
+    await router.push('/lock')
+    await flushPromises()
+
+    // Change PIN with wrong current PIN resets PinSheet back to step 0 so retrying succeeds cleanly.
+    const changeBtn = wrapper.findAll('.row.action').find((r) => r.text().includes('Change PIN'))!
+    await changeBtn.trigger('click')
+    await flushPromises()
+    await typePin(wrapper, '1111') // wrong current
+    await typePin(wrapper, '2580') // new
+    await typePin(wrapper, '2580') // confirm -> triggers changePin('1111', '2580') -> Wrong PIN
+    expect(wrapper.text()).toContain('Wrong PIN')
+
+    // Now PinSheet is reset to step 0: entering current '9317', new '2580', confirm '2580' succeeds.
+    await typePin(wrapper, '9317')
+    await typePin(wrapper, '2580')
+    await typePin(wrapper, '2580')
+    expect(wrapper.text()).toContain('PIN changed.')
+
+    // Accumulate 5 failures on disableLock to hit throttle, verify digits disable & guard blocks changePin/disableLock.
+    await wrapper.find('.danger').trigger('click')
+    await flushPromises()
+    for (let i = 0; i < 5; i += 1) {
+      await typePin(wrapper, '1111')
+    }
+    expect(lockStore.throttled).toBe(true)
+    expect(wrapper.text()).toMatch(/Too many attempts · try again in 0:\d\d/)
+    expect(wrapper.find('.key').attributes('disabled')).toBeDefined()
+    expect(await lockStore.changePin('2580', '1357')).toBe(false)
+    expect(await lockStore.disableLock('2580')).toBe(false)
+    expect(lockStore.enabled).toBe(true)
+    wrapper.unmount()
   })
 })
 
@@ -999,8 +1068,8 @@ describe('UI/UX polish and accessibility', () => {
     await router.push('/log')
     await flushPromises()
 
-    const dateInput = wrapper.find('input[type="date"]').element as HTMLInputElement
-    expect(dateInput.value).toBe('2026-07-14')
+    expect(wrapper.find('input[type="date"]').exists()).toBe(false)
+    expect(wrapper.find('[aria-label="Date"]').text()).toContain('Jul 14, 2026')
 
     const savingTab = wrapper.findAll('button').find((b) => b.text().trim() === 'Saving')
     await savingTab!.trigger('click')
@@ -1133,6 +1202,493 @@ describe('UI/UX polish and accessibility', () => {
     await revealBtn.trigger('click')
     await flushPromises()
     expect(pwInput.type).toBe('password')
+    wrapper.unmount()
+  })
+})
+
+describe('HubButton hold & navigation hub (M5)', () => {
+  pinSeedClock()
+
+  async function mountBudget() {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/')
+    await flushPromises()
+    return wrapper
+  }
+
+  async function withFakeHoldTimers(
+    wrapper: ReturnType<typeof mount>,
+    run: () => Promise<void>,
+  ): Promise<void> {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(new Date(`${SEED_TODAY}T09:00:00`))
+    const hadElementFromPoint = typeof document.elementFromPoint === 'function'
+    const originalElementFromPoint = document.elementFromPoint
+    if (!hadElementFromPoint) {
+      Object.defineProperty(document, 'elementFromPoint', {
+        configurable: true,
+        writable: true,
+        value: () => null,
+      })
+    }
+    try {
+      await run()
+    } finally {
+      wrapper.unmount()
+      vi.clearAllTimers()
+      vi.useRealTimers()
+      if (!hadElementFromPoint) {
+        Reflect.deleteProperty(document, 'elementFromPoint')
+      } else {
+        Object.defineProperty(document, 'elementFromPoint', {
+          configurable: true,
+          writable: true,
+          value: originalElementFromPoint,
+        })
+      }
+    }
+  }
+
+  it('charges .pressing + ring on pointerdown and navigates to /log on early pointerup', async () => {
+    const wrapper = await mountBudget()
+    await withFakeHoldTimers(wrapper, async () => {
+      const hub = wrapper.find('.hub')
+      expect(hub.find('.hub-ring').exists()).toBe(true)
+      expect(hub.find('.hub-ring-fill').exists()).toBe(true)
+      expect(hub.classes()).not.toContain('pressing')
+
+      await hub.trigger('pointerdown', { pointerId: 1 })
+      expect(hub.classes()).toContain('pressing')
+      expect(hub.classes()).not.toContain('open')
+
+      vi.advanceTimersByTime(200)
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      expect(hub.classes()).toContain('pressing')
+
+      await hub.trigger('pointerup', { pointerId: 1 })
+      await flushPromises()
+      expect(hub.classes()).not.toContain('pressing')
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('log'))
+    })
+  })
+
+  it('clears .pressing on early pointercancel without opening hub or leaving route', async () => {
+    const wrapper = await mountBudget()
+    await withFakeHoldTimers(wrapper, async () => {
+      const hub = wrapper.find('.hub')
+      await hub.trigger('pointerdown', { pointerId: 1 })
+      expect(hub.classes()).toContain('pressing')
+
+      vi.advanceTimersByTime(150)
+      await flushPromises()
+
+      await hub.trigger('pointercancel', { pointerId: 1 })
+      await flushPromises()
+      expect(hub.classes()).not.toContain('pressing')
+
+      vi.advanceTimersByTime(300)
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      expect(hub.classes()).not.toContain('open')
+      expect(router.currentRoute.value.name).toBe('budget')
+    })
+  })
+
+  it('opens 3-group 12-tile hub after 350ms hold, morphs .hub to .open, and closes on Escape / dismiss / .hub.open tap', async () => {
+    const wrapper = await mountBudget()
+    await withFakeHoldTimers(wrapper, async () => {
+      const hub = wrapper.find('.hub')
+
+      const openByHold = async () => {
+        await hub.trigger('pointerdown', { pointerId: 1 })
+        vi.advanceTimersByTime(350)
+        await flushPromises()
+        await hub.trigger('pointerup', { pointerId: 1 })
+        await flushPromises()
+      }
+
+      // 1) Hold >= 350ms -> opens grouped overlay + morphs .hub to .open, then Escape closes
+      await openByHold()
+      const overlay = wrapper.find('.hub-overlay')
+      expect(overlay.exists()).toBe(true)
+      expect(overlay.findAll('.hub-group')).toHaveLength(3)
+      expect(overlay.findAll('.hub-tile')).toHaveLength(12)
+      expect(hub.classes()).toContain('open')
+      expect(hub.classes()).not.toContain('pressing')
+      expect(hub.find('.hub-plus').exists()).toBe(true)
+      expect(hub.find('.hub-sub').exists()).toBe(true)
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      expect(hub.classes()).not.toContain('open')
+
+      // 2) Close via .hub-dismiss button
+      await openByHold()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(true)
+      await wrapper.find('.hub-dismiss').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      expect(hub.classes()).not.toContain('open')
+
+      // 3) Close via tapping .hub.open (< 350ms pointerdown + pointerup)
+      await openByHold()
+      expect(hub.classes()).toContain('open')
+      await hub.trigger('pointerdown', { pointerId: 1 })
+      await hub.trigger('pointerup', { pointerId: 1 })
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      expect(hub.classes()).not.toContain('open')
+      expect(router.currentRoute.value.name).toBe('budget')
+    })
+  })
+
+  it('clears armed hold timer and pressing state when hub becomes hidden mid-hold', async () => {
+    const wrapper = await mountBudget()
+    await withFakeHoldTimers(wrapper, async () => {
+      const hadVibrate = typeof navigator.vibrate === 'function'
+      const originalVibrate = navigator.vibrate
+      const vibrateSpy = vi.fn(() => true)
+      Object.defineProperty(navigator, 'vibrate', {
+        configurable: true,
+        writable: true,
+        value: vibrateSpy,
+      })
+      try {
+        const hub = wrapper.find('.hub')
+        await hub.trigger('pointerdown', { pointerId: 1 })
+        expect(hub.classes()).toContain('pressing')
+
+        vi.advanceTimersByTime(100)
+        await flushPromises()
+
+        await router.push('/log')
+        await flushPromises()
+        expect(wrapper.find('.hub').exists()).toBe(false)
+
+        vi.advanceTimersByTime(300)
+        await flushPromises()
+        expect(vibrateSpy).not.toHaveBeenCalled()
+
+        await router.push('/')
+        await flushPromises()
+        const restoredHub = wrapper.find('.hub')
+        expect(restoredHub.exists()).toBe(true)
+        expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+        expect(restoredHub.classes()).not.toContain('open')
+        expect(restoredHub.classes()).not.toContain('pressing')
+      } finally {
+        if (!hadVibrate) {
+          Reflect.deleteProperty(navigator, 'vibrate')
+        } else {
+          Object.defineProperty(navigator, 'vibrate', {
+            configurable: true,
+            writable: true,
+            value: originalVibrate,
+          })
+        }
+      }
+    })
+  })
+
+  it('clears .hub-tile.hot when pointercancel fires after a >350ms hold and drag', async () => {
+    const wrapper = await mountBudget()
+    await withFakeHoldTimers(wrapper, async () => {
+      const hub = wrapper.find('.hub')
+      await hub.trigger('pointerdown', { pointerId: 1 })
+      vi.advanceTimersByTime(350)
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(true)
+
+      const tile = wrapper.find('.hub-tile[data-route="savings"]').element
+      vi.spyOn(document, 'elementFromPoint').mockReturnValue(tile)
+
+      hub.element.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 200 }))
+      await flushPromises()
+      expect(wrapper.find('.hub-tile.hot').exists()).toBe(true)
+
+      await hub.trigger('pointercancel', { pointerId: 1 })
+      await flushPromises()
+      expect(wrapper.find('.hub-tile.hot').exists()).toBe(false)
+      expect(hub.classes()).not.toContain('pressing')
+    })
+  })
+
+  it('closes the open hub on hardware back without leaving the route (BUG-005)', async () => {
+    const wrapper = await mountBudget()
+    await withFakeHoldTimers(wrapper, async () => {
+      const hub = wrapper.find('.hub')
+      await hub.trigger('pointerdown', { pointerId: 1 })
+      vi.advanceTimersByTime(350)
+      await flushPromises()
+      await hub.trigger('pointerup', { pointerId: 1 })
+      await flushPromises()
+      expect(wrapper.find('.hub-overlay').exists()).toBe(true)
+
+      const handled = (window as Window & { __maperaHandleBack?: () => boolean }).__maperaHandleBack?.()
+      await flushPromises()
+      expect(handled).toBe(true)
+      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+      expect(hub.classes()).not.toContain('open')
+      expect(router.currentRoute.value.name).toBe('budget')
+    })
+  })
+
+  it('hides HubButton while a text input has focus and restores it after blur (BUG-003)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, {
+      global: { plugins: [createPinia(), router] },
+      attachTo: document.body,
+    })
+    await router.push('/discounts')
+    await flushPromises()
+    await withFakeHoldTimers(wrapper, async () => {
+      expect(wrapper.find('.hub').exists()).toBe(true)
+
+      const input = wrapper.find('.base-input').element as HTMLInputElement
+      input.focus()
+      input.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))
+      await flushPromises()
+      expect(wrapper.find('.hub').exists()).toBe(false)
+
+      input.blur()
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }))
+      vi.advanceTimersByTime(100)
+      await flushPromises()
+      expect(wrapper.find('.hub').exists()).toBe(true)
+    })
+  })
+})
+
+describe('M7 UI, pickers & validation regressions', () => {
+  pinSeedClock()
+
+  it('supports SelectSheet/DatePickerSheet selection and card-payment & savings-withdrawal transfers on LogSheet (BUG-002, BUG-011)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    await createAccountsRepo(dbRef.current).create({
+      id: 'acc-rcbc', name: 'RCBC Flex', type: 'credit_card', starting_balance: 0, essence_color: '#B3282D',
+      archived: false, credit_limit: 3000000, statement_day: 15, due_day: 5, points_rate: 2500,
+    })
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/log')
+    await flushPromises()
+
+    // SelectSheet on Expense Account trigger
+    await wrapper.find('[aria-label="Account"]').trigger('click')
+    await flushPromises()
+    const acctSheet = wrapper.find('[role="dialog"][aria-label="Account"]')
+    expect(acctSheet.exists()).toBe(true)
+    await acctSheet.findAll('.option').find((o) => o.text().includes('BPI'))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Account"]').text()).toContain('BPI')
+
+    // DatePickerSheet on Date trigger
+    await wrapper.find('[aria-label="Date"]').trigger('click')
+    await flushPromises()
+    const dateSheet = wrapper.find('[role="dialog"][aria-label="Transaction date"]')
+    expect(dateSheet.exists()).toBe(true)
+    await dateSheet.find('[aria-label="July 20, 2026"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Date"]').text()).toContain('Jul 20, 2026')
+
+    // Saving tab: Cash -> RCBC Flex (credit-card bill payment)
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Saving')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="From account"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[role="dialog"][aria-label="From account"]').findAll('.option').find((o) => o.text().includes('Cash'))!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="To account"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[role="dialog"][aria-label="To account"]').findAll('.option').find((o) => o.text().includes('RCBC Flex'))!.trigger('click')
+    await flushPromises()
+    for (const d of ['5', '0', '0']) {
+      await wrapper.findAll('.key').find((k) => k.text() === d)!.trigger('click')
+    }
+    await wrapper.find('.save').trigger('click')
+    await flushPromises()
+
+    // Saving tab: BPI -> Cash (savings withdrawal)
+    await router.push('/log')
+    await flushPromises()
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Saving')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="From account"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[role="dialog"][aria-label="From account"]').findAll('.option').find((o) => o.text().includes('BPI'))!.trigger('click')
+    await flushPromises()
+    await wrapper.find('[aria-label="To account"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[role="dialog"][aria-label="To account"]').findAll('.option').find((o) => o.text().includes('Cash'))!.trigger('click')
+    await flushPromises()
+    for (const d of ['2', '0', '0']) {
+      await wrapper.findAll('.key').find((k) => k.text() === d)!.trigger('click')
+    }
+    await wrapper.find('.save').trigger('click')
+    await flushPromises()
+
+    const txns = await createTransactionsRepo(dbRef.current).list()
+    expect(txns.some((t) => t.kind === 'transfer' && t.account_id === 'acc-cash' && t.to_account_id === 'acc-rcbc' && t.amount === 50000 && t.date === '2026-07-20')).toBe(true)
+    expect(txns.some((t) => t.kind === 'transfer' && t.account_id === 'acc-bank' && t.to_account_id === 'acc-cash' && t.amount === 20000)).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('clears savedItemId when switching LogSheet kind tabs (BUG-017)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/log')
+    await flushPromises()
+
+    await wrapper.find('.note').setValue('Lig')
+    await flushPromises()
+    await wrapper.findAll('.suggestion')[0]!.trigger('click')
+    await flushPromises()
+
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Income')!.trigger('click')
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Expense')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('.save').trigger('click')
+    await flushPromises()
+
+    const item = await createSavedItemsRepo(dbRef.current).getById('si-sardines')
+    expect(item!.use_count).toBe(23)
+    const saved = (await createTransactionsRepo(dbRef.current).list()).find((t) => t.note === 'Ligo Sardines')
+    expect(saved!.saved_item_id).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('resets cleared PaydaySplitSheet bucket values to 0 and flags invalid text (BUG-014)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/log')
+    await flushPromises()
+
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Income')!.trigger('click')
+    for (const d of ['1', '0', '0', '0']) {
+      await wrapper.findAll('.key').find((k) => k.text() === d)!.trigger('click')
+    }
+    await wrapper.find('.save').trigger('click')
+    await flushPromises()
+
+    const split = wrapper.find('[role="dialog"][aria-label="Split this income"]')
+    expect(split.exists()).toBe(true)
+    await split.find('.add-bucket').trigger('click')
+    await flushPromises()
+
+    const valInput = split.find('[aria-label="Bucket 1 value"]')
+    await valInput.setValue('abc')
+    await flushPromises()
+    expect(split.find('[role="alert"]').text()).toContain('Enter a valid percentage')
+    expect((split.find('.apply').element as HTMLButtonElement).disabled).toBe(true)
+
+    await valInput.setValue('')
+    await flushPromises()
+    expect(split.find('[role="alert"]').exists()).toBe(false)
+    expect(split.find('.bucket-amount').text()).toContain('0% · ₱0.00')
+    expect((split.find('.apply').element as HTMLButtonElement).disabled).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('supports DatePickerSheet pick & clear on GoalEditorSheet and shows zero-cap safe-spend hint on CapsScreen (BUG-002, BUG-033)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seedStarterDefaults(dbRef.current)
+    await createAccountsRepo(dbRef.current).create({
+      id: 'acc-bank', name: 'BPI', type: 'bank', starting_balance: 0, essence_color: '#0D7A3F',
+      archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+    })
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+
+    await router.push('/caps')
+    await flushPromises()
+    expect(wrapper.find('.safe-card').exists()).toBe(false)
+    expect(wrapper.find('.safe-hint').text()).toBe('Set caps below to see your daily safe spend')
+
+    await router.push('/savings')
+    await flushPromises()
+    await wrapper.find('.new-goal').trigger('click')
+    await flushPromises()
+
+    const goalSheet = wrapper.find('[role="dialog"][aria-label="New goal"]')
+    expect(goalSheet.find('[aria-label="Deadline"]').text()).toBe('Optional')
+    await goalSheet.find('[aria-label="Deadline"]').trigger('click')
+    await flushPromises()
+    await wrapper.find('[role="dialog"][aria-label="Deadline"] [aria-label="July 20, 2026"]').trigger('click')
+    await flushPromises()
+    expect(goalSheet.find('[aria-label="Deadline"]').text()).toBe('Jul 20, 2026')
+
+    await goalSheet.find('[aria-label="Deadline"]').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('[role="dialog"][aria-label="Deadline"] button').find((b) => b.text() === 'Clear')!.trigger('click')
+    await flushPromises()
+    expect(goalSheet.find('[aria-label="Deadline"]').text()).toBe('Optional')
+    wrapper.unmount()
+  })
+
+  it('rejects invalid/negative numeric fields on AccountEditorSheet and clears card errors when switching away from credit (BUG-008, BUG-023)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/accounts')
+    await flushPromises()
+
+    await wrapper.find('.new-btn').trigger('click')
+    await flushPromises()
+    const sheet = wrapper.find('[role="dialog"][aria-label="New account"]')
+    await sheet.find('input[aria-label="Account name"]').setValue('Test Account')
+
+    await sheet.find('input[aria-label="Starting balance"]').setValue('abc')
+    expect(sheet.find('[role="alert"]').text()).toContain('Enter a valid starting balance.')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+    await sheet.find('input[aria-label="Starting balance"]').setValue('')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(false)
+
+    await sheet.findAll('.type').find((t) => t.text() === 'credit')!.trigger('click')
+    await sheet.find('input[aria-label="Credit limit"]').setValue('0')
+    expect(sheet.find('[role="alert"]').text()).toContain('Credit limit must be greater than ₱0.')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+
+    await sheet.find('input[aria-label="Credit limit"]').setValue('30000')
+    await sheet.find('input[aria-label="Statement day"]').setValue('32')
+    expect(sheet.find('[role="alert"]').text()).toContain('Statement day must be between 1 and 31.')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+
+    await sheet.find('input[aria-label="Statement day"]').setValue('15')
+    await sheet.find('input[aria-label="Pesos per point"]').setValue('-5')
+    expect(sheet.find('[role="alert"]').text()).toContain('Points rate must be greater than ₱0.')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+
+    await sheet.findAll('.type').find((t) => t.text() === 'cash')!.trigger('click')
+    expect(sheet.find('[role="alert"]').exists()).toBe(false)
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows invalid fare alert and preserves centavos in DiscountsScreen yearly savings (BUG-029)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/discounts')
+    await flushPromises()
+
+    await wrapper.find('.base-input').setValue('abc')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('Enter a valid fare amount.')
+    expect((wrapper.find('.log-btn').element as HTMLButtonElement).disabled).toBe(true)
+
+    // ₱11 regular student jeepney fare -> 20% off = ₱8.80 -> rounds to ₱8.75 -> ₱2.25 kept.
+    await wrapper.find('.base-input').setValue('11')
+    await flushPromises()
+    await wrapper.find('.log-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.yearly').text()).toBe('saved ₱ 2.25 with discounts this year')
     wrapper.unmount()
   })
 })
