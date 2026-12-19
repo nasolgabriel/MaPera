@@ -10,6 +10,7 @@ const props = defineProps<{
   account: Account;
   /** Latest logged value (centavos) to prefill, or null when none yet. */
   current: number | null;
+  busy?: boolean;
 }>();
 const emit = defineEmits<{ confirm: [value: number]; close: [] }>();
 
@@ -18,7 +19,13 @@ const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP'
 
 // Prefill with the last logged value so a re-log is a small tweak, not a re-type.
 const amountText = ref(props.current !== null ? (props.current / 100).toFixed(2) : '');
-const saving = ref(false);
+const isBusy = computed(() => props.busy ?? false);
+
+const amountError = computed(() => {
+  const trimmed = amountText.value.trim().replace(/,/g, '');
+  if (trimmed === '') return null;
+  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid peso amount.';
+});
 
 /** Pesos-as-typed → integer centavos (same 2-decimal converter as AddToGoalSheet). */
 const value = computed(() => {
@@ -28,16 +35,11 @@ const value = computed(() => {
   return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
 });
 
-const canConfirm = computed(() => !saving.value && value.value > 0);
+const canConfirm = computed(() => !isBusy.value && amountError.value === null && value.value > 0);
 
-async function confirm(): Promise<void> {
+function confirm(): void {
   if (!canConfirm.value) return;
-  saving.value = true;
-  try {
-    emit('confirm', value.value);
-  } finally {
-    saving.value = false;
-  }
+  emit('confirm', value.value);
 }
 </script>
 
@@ -59,13 +61,14 @@ async function confirm(): Promise<void> {
             aria-label="Current market value"
           />
         </div>
+        <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>
       </label>
 
       <p v-if="value > 0" class="preview mono">market value {{ peso.format(value / 100) }}</p>
 
       <div class="actions">
-        <button class="cancel" @click="emit('close')">Cancel</button>
-        <button class="save" :disabled="!canConfirm" @click="confirm">{{ saving ? '…' : 'Save value' }}</button>
+        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+        <button type="button" class="save" :disabled="!canConfirm" @click="confirm">{{ isBusy ? '…' : 'Save value' }}</button>
       </div>
     </section>
   </div>
@@ -118,6 +121,12 @@ async function confirm(): Promise<void> {
 }
 .amount:focus {
   outline: none;
+}
+.error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 .preview {
   margin: 0;

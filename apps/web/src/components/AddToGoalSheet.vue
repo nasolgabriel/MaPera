@@ -6,9 +6,10 @@ import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { Goal } from '../db/repositories/types';
 
-const props = defineProps<{ goal: Goal }>();
+const props = defineProps<{ goal: Goal; busy?: boolean }>();
 const emit = defineEmits<{ confirm: [sourceId: string, amount: number]; close: [] }>();
 
 useSheetGuard(() => emit('close'));
@@ -22,7 +23,26 @@ const sourceAccounts = computed(() =>
 
 const amountText = ref('');
 const sourceId = ref(sourceAccounts.value[0]?.id ?? '');
-const saving = ref(false);
+const pickingSource = ref(false);
+const isBusy = computed(() => props.busy ?? false);
+
+const sourceOptions = computed<SelectOption[]>(() =>
+  sourceAccounts.value.map((a) => ({
+    value: a.id,
+    label: a.name,
+    color: a.essence_color,
+  })),
+);
+
+const sourceLabel = computed(
+  () => store.accounts.find((a) => a.id === sourceId.value)?.name ?? 'Select account',
+);
+
+const amountError = computed(() => {
+  const trimmed = amountText.value.trim().replace(/,/g, '');
+  if (trimmed === '') return null;
+  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid peso amount.';
+});
 
 /** Pesos-as-typed → integer centavos (same 2-decimal converter as PaydaySplitSheet). */
 const amount = computed(() => {
@@ -32,16 +52,13 @@ const amount = computed(() => {
   return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
 });
 
-const canConfirm = computed(() => !saving.value && amount.value > 0 && sourceId.value !== '');
+const canConfirm = computed(
+  () => !isBusy.value && amountError.value === null && amount.value > 0 && sourceId.value !== '',
+);
 
-async function confirm(): Promise<void> {
+function confirm(): void {
   if (!canConfirm.value) return;
-  saving.value = true;
-  try {
-    emit('confirm', sourceId.value, amount.value);
-  } finally {
-    saving.value = false;
-  }
+  emit('confirm', sourceId.value, amount.value);
 }
 </script>
 
@@ -62,22 +79,53 @@ async function confirm(): Promise<void> {
             aria-label="Amount to add"
           />
         </div>
+        <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>
       </label>
 
-      <label class="field">
+      <div class="field">
         <span class="field-label">From</span>
-        <select v-model="sourceId" class="source" aria-label="Source account">
-          <option v-for="a in sourceAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
-      </label>
+        <button
+          type="button"
+          class="source picker-btn"
+          aria-label="Source account"
+          @click="pickingSource = true"
+        >
+          <span class="picker-text">{{ sourceLabel }}</span>
+          <svg
+            class="picker-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
 
       <p v-if="amount > 0" class="preview mono">{{ peso.format(amount / 100) }} → {{ goal.name }}</p>
 
       <div class="actions">
-        <button class="cancel" @click="emit('close')">Cancel</button>
-        <button class="add" :disabled="!canConfirm" @click="confirm">{{ saving ? '…' : 'Add' }}</button>
+        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+        <button type="button" class="add" :disabled="!canConfirm" @click="confirm">{{ isBusy ? '…' : 'Add' }}</button>
       </div>
     </section>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="pickingSource"
+        v-model="sourceId"
+        :options="sourceOptions"
+        title="Source account"
+        empty-message="No regular accounts available."
+        @close="pickingSource = false"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -133,6 +181,31 @@ async function confirm(): Promise<void> {
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+}
+.picker-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.picker-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-chevron {
+  flex: none;
+  color: var(--color-textDim);
+}
+.error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 .preview {
   margin: 0;

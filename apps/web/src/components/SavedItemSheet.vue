@@ -2,14 +2,17 @@
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { SavedItem } from '../db/repositories/types';
 
-const props = defineProps<{ item: SavedItem | null }>();
+const props = defineProps<{ item: SavedItem | null; busy?: boolean }>();
 const emit = defineEmits<{ save: [item: SavedItem]; remove: [id: string]; close: [] }>();
 
 useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
 const confirmingDelete = ref(false);
+const pickingCategory = ref(false);
+const isBusy = computed(() => props.busy ?? false);
 
 const name = ref(props.item?.name ?? '');
 const description = ref(props.item?.description ?? '');
@@ -20,6 +23,22 @@ const categoryId = ref(props.item?.category_id ?? '');
 const isEdit = computed(() => props.item !== null);
 
 const categories = computed(() => store.categories.filter((c) => c.kind === kind.value));
+
+const categoryOptions = computed<SelectOption[]>(() => [
+  { value: '', label: 'Uncategorized' },
+  ...categories.value.map((c) => ({ value: c.id, label: c.name })),
+]);
+
+const categoryLabel = computed(() => {
+  if (categoryId.value === '') return 'Uncategorized';
+  return store.categories.find((c) => c.id === categoryId.value)?.name ?? 'Uncategorized';
+});
+
+const priceError = computed(() => {
+  const trimmed = priceText.value.trim().replace(/,/g, '');
+  if (trimmed === '') return null;
+  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid price.';
+});
 
 const priceCentavos = computed(() => {
   const trimmed = priceText.value.trim().replace(/,/g, '');
@@ -37,9 +56,12 @@ function pickKind(k: SavedItem['kind']): void {
   if (!categories.value.some((c) => c.id === categoryId.value)) categoryId.value = '';
 }
 
-const canSave = computed(() => name.value.trim() !== '' && priceCentavos.value > 0);
+const canSave = computed(
+  () => !isBusy.value && name.value.trim() !== '' && priceError.value === null && priceCentavos.value > 0,
+);
 
 function requestDelete(): void {
+  if (isBusy.value) return;
   if (!confirmingDelete.value) {
     confirmingDelete.value = true;
     return;
@@ -95,6 +117,7 @@ function save(): void {
             aria-label="Usual price"
           />
         </div>
+        <p v-if="priceError" class="error" role="alert">{{ priceError }}</p>
       </label>
 
       <div class="field">
@@ -103,6 +126,7 @@ function save(): void {
           <button
             v-for="k in (['expense', 'income'] as const)"
             :key="k"
+            type="button"
             :class="['kind', { active: kind === k }]"
             @click="pickKind(k)"
           >
@@ -111,27 +135,57 @@ function save(): void {
         </div>
       </div>
 
-      <label class="field">
+      <div class="field">
         <span class="field-label">Category</span>
-        <select v-model="categoryId" class="text" aria-label="Category">
-          <option value="">Uncategorized</option>
-          <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-        </select>
-      </label>
+        <button
+          type="button"
+          class="text picker-btn"
+          aria-label="Category"
+          @click="pickingCategory = true"
+        >
+          <span class="picker-text">{{ categoryLabel }}</span>
+          <svg
+            class="picker-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
 
       <div class="actions">
         <button
           v-if="isEdit"
+          type="button"
           class="delete"
+          :disabled="isBusy"
           aria-label="Delete saved item"
           @click="requestDelete"
         >
           {{ confirmingDelete ? 'Tap again to delete' : 'Delete' }}
         </button>
-        <button class="cancel" @click="emit('close')">Cancel</button>
-        <button class="save" :disabled="!canSave" @click="save">Save</button>
+        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+        <button type="button" class="save" :disabled="!canSave" @click="save">{{ isBusy ? '…' : 'Save' }}</button>
       </div>
     </section>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="pickingCategory"
+        v-model="categoryId"
+        :options="categoryOptions"
+        title="Category"
+        @close="pickingCategory = false"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -160,6 +214,31 @@ function save(): void {
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+}
+.picker-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.picker-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-chevron {
+  flex: none;
+  color: var(--color-textDim);
+}
+.error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 .amount-row {
   display: flex;

@@ -3,9 +3,10 @@ import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { SweepOffer } from '../domain/gamification';
 
-const props = defineProps<{ offer: SweepOffer }>();
+const props = defineProps<{ offer: SweepOffer; busy?: boolean }>();
 const emit = defineEmits<{ confirm: [sourceId: string, destinationId: string]; close: [] }>();
 
 useSheetGuard(() => emit('close'));
@@ -21,7 +22,31 @@ const destinationAccounts = computed(() =>
 
 const sourceId = ref(sourceAccounts.value[0]?.id ?? '');
 const destinationId = ref(destinationAccounts.value[0]?.id ?? '');
-const sweeping = ref(false);
+const picking = ref<'source' | 'destination' | null>(null);
+const isBusy = computed(() => props.busy ?? false);
+
+const sourceOptions = computed<SelectOption[]>(() =>
+  sourceAccounts.value.map((a) => ({
+    value: a.id,
+    label: a.name,
+    color: a.essence_color,
+  })),
+);
+
+const destinationOptions = computed<SelectOption[]>(() =>
+  destinationAccounts.value.map((a) => ({
+    value: a.id,
+    label: a.name,
+    color: a.essence_color,
+  })),
+);
+
+const sourceLabel = computed(
+  () => store.accounts.find((a) => a.id === sourceId.value)?.name ?? 'Select account',
+);
+const destinationLabel = computed(
+  () => store.accounts.find((a) => a.id === destinationId.value)?.name ?? 'Select account',
+);
 
 const monthLabel = computed(() => {
   const [y, m] = props.offer.month.split('-').map(Number);
@@ -30,7 +55,7 @@ const monthLabel = computed(() => {
 
 const canConfirm = computed(
   () =>
-    !sweeping.value &&
+    !isBusy.value &&
     sourceId.value !== '' &&
     destinationId.value !== '' &&
     sourceId.value !== destinationId.value,
@@ -38,12 +63,7 @@ const canConfirm = computed(
 
 function confirm(): void {
   if (!canConfirm.value) return;
-  sweeping.value = true;
-  try {
-    emit('confirm', sourceId.value, destinationId.value);
-  } finally {
-    sweeping.value = false;
-  }
+  emit('confirm', sourceId.value, destinationId.value);
 }
 </script>
 
@@ -58,31 +78,88 @@ function confirm(): void {
         <span class="figure-note">counts ×2 toward your streak</span>
       </div>
 
-      <label class="field">
+      <div class="field">
         <span class="field-label">From</span>
-        <select v-model="sourceId" class="picker" aria-label="Source account">
-          <option v-for="a in sourceAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
-      </label>
+        <button
+          type="button"
+          class="picker picker-btn"
+          aria-label="Source account"
+          @click="picking = 'source'"
+        >
+          <span class="picker-text">{{ sourceLabel }}</span>
+          <svg
+            class="picker-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
 
-      <label class="field">
+      <div class="field">
         <span class="field-label">Into</span>
-        <select v-model="destinationId" class="picker" aria-label="Destination savings account">
-          <option v-for="a in destinationAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
-      </label>
+        <button
+          type="button"
+          class="picker picker-btn"
+          aria-label="Destination savings account"
+          @click="picking = 'destination'"
+        >
+          <span class="picker-text">{{ destinationLabel }}</span>
+          <svg
+            class="picker-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
 
       <p v-if="destinationAccounts.length === 0" class="warn">
         No savings account to sweep into yet.
       </p>
 
       <div class="actions">
-        <button class="cancel" @click="emit('close')">Cancel</button>
-        <button class="sweep" :disabled="!canConfirm" @click="confirm">
-          {{ sweeping ? '…' : 'Sweep it' }}
+        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+        <button type="button" class="sweep" :disabled="!canConfirm" @click="confirm">
+          {{ isBusy ? '…' : 'Sweep it' }}
         </button>
       </div>
     </section>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="picking === 'source'"
+        v-model="sourceId"
+        :options="sourceOptions"
+        title="From account"
+        empty-message="No regular accounts available."
+        @close="picking = null"
+      />
+      <SelectSheet
+        v-else-if="picking === 'destination'"
+        v-model="destinationId"
+        :options="destinationOptions"
+        title="Into savings"
+        empty-message="No savings accounts available."
+        @close="picking = null"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -133,6 +210,25 @@ function confirm(): void {
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+}
+.picker-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.picker-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-chevron {
+  flex: none;
+  color: var(--color-textDim);
 }
 .warn {
   margin: 0;

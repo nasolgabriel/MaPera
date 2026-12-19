@@ -7,6 +7,7 @@ import { useLedgerStore } from '../stores/ledger';
 import { allocateSplit, parsePresetBuckets } from '../domain/split';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { SplitBucket } from '../domain/split';
 import type { Transaction } from '../db/repositories/types';
 
@@ -20,6 +21,7 @@ const store = useLedgerStore();
 interface Row {
   bucket: SplitBucket;
   text: string;
+  invalid: boolean;
 }
 
 const rows = ref<Row[]>([]);
@@ -27,12 +29,27 @@ const activePresetId = ref<string | null>(null);
 const namingPreset = ref(false);
 const presetName = ref('');
 const applying = ref(false);
+const editingTargetRowIndex = ref<number | null>(null);
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const categoryName = computed(() => new Map(store.categories.map((c) => [c.id, c.name])));
 const accountName = computed(() => new Map(store.accounts.map((a) => [a.id, a.name])));
 const expenseCategories = computed(() => store.categories.filter((c) => c.kind === 'expense'));
 const savingsAccounts = computed(() => store.accounts.filter((a) => !a.archived && isSavingsAccount(a)));
+
+const targetOptions = computed<SelectOption[]>(() => [
+  ...expenseCategories.value.map((c) => ({
+    value: `budget:${c.id}`,
+    label: `${c.name} cap`,
+    group: 'Budget caps',
+  })),
+  ...savingsAccounts.value.map((a) => ({
+    value: `account:${a.id}`,
+    label: a.name,
+    group: 'Savings',
+    color: a.essence_color,
+  })),
+]);
 
 const headline = computed(() => {
   const cat = props.txn.category_id ? categoryName.value.get(props.txn.category_id) ?? 'Income' : 'Income';
@@ -41,9 +58,10 @@ const headline = computed(() => {
 });
 
 const result = computed(() => allocateSplit(props.txn.amount, rows.value.map((r) => r.bucket)));
+const hasInvalidRow = computed(() => rows.value.some((r) => r.invalid));
 
 const canApply = computed(
-  () => !applying.value && rows.value.length > 0 && !result.value.overAllocated,
+  () => !applying.value && rows.value.length > 0 && !hasInvalidRow.value && !result.value.overAllocated,
 );
 
 /** `50% · ₱10,000` for percent rows, `₱2,000 fixed` for fixed rows (wireframe A5). */
@@ -72,21 +90,42 @@ function textFromValue(value: number): string {
 
 function onValueInput(row: Row, e: Event): void {
   row.text = (e.target as HTMLInputElement).value;
-  const value = valueFromText(row.text);
-  if (value !== null) row.bucket.value = value;
+  const trimmed = row.text.trim();
+  if (trimmed === '') {
+    row.bucket.value = 0;
+    row.invalid = false;
+  } else {
+    const value = valueFromText(row.text);
+    if (value !== null) {
+      row.bucket.value = value;
+      row.invalid = false;
+    } else {
+      row.bucket.value = 0;
+      row.invalid = true;
+    }
+  }
   activePresetId.value = null;
 }
 
 function toggleMode(row: Row): void {
   row.bucket.mode = row.bucket.mode === 'percent' ? 'fixed' : 'percent';
-  row.bucket.value = valueFromText(row.text) ?? 0;
+  const trimmed = row.text.trim();
+  if (trimmed === '') {
+    row.bucket.value = 0;
+    row.invalid = false;
+  } else {
+    const value = valueFromText(row.text);
+    row.bucket.value = value ?? 0;
+    row.invalid = value === null;
+  }
   activePresetId.value = null;
 }
 
-function onTargetChange(row: Row, e: Event): void {
-  const [type, id] = (e.target as HTMLSelectElement).value.split(':', 2);
+function onTargetSelect(row: Row, value: string): void {
+  const [type, id] = value.split(':', 2);
+  if (!id) return;
   row.bucket.target =
-    type === 'budget' ? { type: 'budget', category_id: id! } : { type: 'account', account_id: id! };
+    type === 'budget' ? { type: 'budget', category_id: id } : { type: 'account', account_id: id };
   activePresetId.value = null;
 }
 
@@ -96,16 +135,41 @@ function targetValue(bucket: SplitBucket): string {
     : `account:${bucket.target.account_id}`;
 }
 
+function targetLabel(bucket: SplitBucket): string {
+  if (bucket.target.type === 'budget') {
+    const name = categoryName.value.get(bucket.target.category_id);
+    return name ? `${name} cap` : 'Select target';
+  }
+  return accountName.value.get(bucket.target.account_id) ?? 'Select target';
+}
+
+const editingTargetValue = computed({
+  get: () => {
+    const idx = editingTargetRowIndex.value;
+    if (idx === null || !rows.value[idx]) return '';
+    return targetValue(rows.value[idx]!.bucket);
+  },
+  set: (val: string) => {
+    const idx = editingTargetRowIndex.value;
+    if (idx === null || !rows.value[idx]) return;
+    onTargetSelect(rows.value[idx]!, val);
+  },
+});
+
 function addRow(): void {
   const target: SplitBucket['target'] = expenseCategories.value[0]
     ? { type: 'budget', category_id: expenseCategories.value[0].id }
     : { type: 'account', account_id: savingsAccounts.value[0]?.id ?? '' };
-  rows.value.push({ bucket: { target, mode: 'percent', value: 0 }, text: '0' });
+  rows.value.push({ bucket: { target, mode: 'percent', value: 0 }, text: '0', invalid: false });
   activePresetId.value = null;
 }
 
 function removeRow(index: number): void {
   rows.value.splice(index, 1);
+  if (editingTargetRowIndex.value === index) editingTargetRowIndex.value = null;
+  else if (editingTargetRowIndex.value !== null && editingTargetRowIndex.value > index) {
+    editingTargetRowIndex.value -= 1;
+  }
   activePresetId.value = null;
 }
 
@@ -113,7 +177,7 @@ function pickPreset(id: string): void {
   const preset = store.presets.find((p) => p.id === id);
   const buckets = preset ? parsePresetBuckets(preset.buckets) : null;
   if (!buckets) return; // malformed preset JSON — ignore rather than crash (§ B6 note style)
-  rows.value = buckets.map((bucket) => ({ bucket, text: textFromValue(bucket.value) }));
+  rows.value = buckets.map((bucket) => ({ bucket, text: textFromValue(bucket.value), invalid: false }));
   activePresetId.value = id;
 }
 
@@ -151,42 +215,63 @@ async function apply(): Promise<void> {
         <button
           v-for="p in store.presets"
           :key="p.id"
+          type="button"
           :class="['preset', { active: activePresetId === p.id }]"
           @click="pickPreset(p.id)"
         >
           {{ p.name }}
         </button>
-        <button v-if="!namingPreset" class="preset" @click="namingPreset = true">+ new</button>
+        <button v-if="!namingPreset" type="button" class="preset" @click="namingPreset = true">+ new</button>
         <template v-else>
           <input v-model="presetName" class="preset-name" placeholder="preset name" @keyup.enter="saveAsPreset" />
-          <button class="preset" :disabled="rows.length === 0 || !presetName.trim()" @click="saveAsPreset">save</button>
+          <button type="button" class="preset" :disabled="rows.length === 0 || !presetName.trim()" @click="saveAsPreset">save</button>
         </template>
       </div>
 
       <div class="buckets">
         <div v-for="(row, i) in rows" :key="i" class="bucket">
-          <select class="bucket-target" :value="targetValue(row.bucket)" :aria-label="`Bucket ${i + 1} target`" @change="onTargetChange(row, $event)">
-            <optgroup label="Budget caps">
-              <option v-for="c in expenseCategories" :key="c.id" :value="`budget:${c.id}`">{{ c.name }} cap</option>
-            </optgroup>
-            <optgroup label="Savings">
-              <option v-for="a in savingsAccounts" :key="a.id" :value="`account:${a.id}`">{{ a.name }}</option>
-            </optgroup>
-          </select>
-          <button class="bucket-mode mono" :aria-label="`Bucket ${i + 1} mode`" @click="toggleMode(row)">
-            {{ row.bucket.mode === 'percent' ? '%' : '₱' }}
+          <button
+            type="button"
+            class="bucket-target"
+            :aria-label="`Bucket ${i + 1} target`"
+            @click="editingTargetRowIndex = i"
+          >
+            <span class="bucket-target-label">{{ targetLabel(row.bucket) }}</span>
+            <svg
+              class="bucket-chevron"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
           </button>
-          <input
-            class="bucket-value mono"
-            inputmode="decimal"
-            :value="row.text"
-            :aria-label="`Bucket ${i + 1} value`"
-            @input="onValueInput(row, $event)"
-          />
-          <span class="bucket-amount mono">{{ rowAmount(i) }}</span>
-          <button class="bucket-remove" :aria-label="`Remove bucket ${i + 1}`" @click="removeRow(i)">✕</button>
+          <div class="bucket-controls">
+            <button type="button" class="bucket-mode mono" :aria-label="`Bucket ${i + 1} mode`" @click="toggleMode(row)">
+              {{ row.bucket.mode === 'percent' ? '%' : '₱' }}
+            </button>
+            <input
+              :class="['bucket-value', 'mono', { invalid: row.invalid }]"
+              inputmode="decimal"
+              :value="row.text"
+              :aria-label="`Bucket ${i + 1} value`"
+              :aria-invalid="row.invalid"
+              @input="onValueInput(row, $event)"
+            />
+            <span class="bucket-amount mono">{{ rowAmount(i) }}</span>
+            <button type="button" class="bucket-remove" :aria-label="`Remove bucket ${i + 1}`" @click="removeRow(i)">✕</button>
+          </div>
+          <p v-if="row.invalid" class="bucket-error" role="alert">
+            Enter a valid {{ row.bucket.mode === 'percent' ? 'percentage' : 'peso amount' }}.
+          </p>
         </div>
-        <button class="add-bucket" @click="addRow">+ bucket</button>
+        <button type="button" class="add-bucket" @click="addRow">+ bucket</button>
         <div :class="['left-free', 'mono', { over: result.overAllocated }]">
           <span>{{ result.overAllocated ? 'over-allocated' : 'left free' }}</span>
           <span>{{ peso.format(result.leftFree / 100) }}</span>
@@ -196,10 +281,21 @@ async function apply(): Promise<void> {
       <p class="hint">Mix percentage and fixed peso buckets. You can adjust any row before applying.</p>
 
       <div class="actions">
-        <button class="skip" @click="emit('done')">Skip</button>
-        <button class="apply" :disabled="!canApply" @click="apply">{{ applying ? '…' : 'Apply split' }}</button>
+        <button type="button" class="skip" @click="emit('done')">Skip</button>
+        <button type="button" class="apply" :disabled="!canApply" @click="apply">{{ applying ? '…' : 'Apply split' }}</button>
       </div>
     </section>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="editingTargetRowIndex !== null"
+        v-model="editingTargetValue"
+        :options="targetOptions"
+        title="Bucket target"
+        empty-message="No budget categories or savings accounts available."
+        @close="editingTargetRowIndex = null"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -270,21 +366,46 @@ async function apply(): Promise<void> {
 }
 .bucket {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
   border: 1px solid var(--color-border);
   border-radius: 14px;
-  padding: 6px 8px;
+  padding: 8px 10px;
 }
 .bucket-target {
-  flex: 1;
+  width: 100%;
   min-width: 0;
   min-height: 44px;
-  border: none;
-  background: transparent;
+  padding: 0 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
   color: var(--color-text);
   font: inherit;
   font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.bucket-target-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bucket-chevron {
+  flex: none;
+  color: var(--color-textDim);
+}
+.bucket-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .bucket-mode {
   min-width: 44px;
@@ -294,7 +415,7 @@ async function apply(): Promise<void> {
   font-size: 13px;
 }
 .bucket-value {
-  width: 68px;
+  width: 72px;
   min-height: 44px;
   padding: 0 8px;
   border: 1px solid var(--color-border);
@@ -304,8 +425,13 @@ async function apply(): Promise<void> {
   font-size: 15px;
   text-align: right;
 }
+.bucket-value.invalid {
+  border-color: var(--color-danger);
+}
 .bucket-amount {
-  flex: 0 0 auto;
+  flex: 1;
+  min-width: 0;
+  text-align: right;
   font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-accentText);
@@ -315,6 +441,12 @@ async function apply(): Promise<void> {
   min-height: 44px;
   color: var(--color-textDim);
   font-size: var(--text-sm);
+}
+.bucket-error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 .add-bucket {
   min-height: 44px;

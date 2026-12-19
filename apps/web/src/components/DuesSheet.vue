@@ -12,6 +12,7 @@ const props = defineProps<{
   stillDue: number;
   month: string; // 'YYYY-MM'
   nextMonth: NextMonthDues;
+  busyId?: string | null;
 }>();
 const emit = defineEmits<{ logDue: [id: string]; close: [] }>();
 
@@ -77,7 +78,15 @@ const diffNote = (): string | null => {
               <path d="M20 6L9 17l-5-5" />
             </svg>
           </span>
-          <button v-else class="log-it" @click="emit('logDue', row.id)">Log it</button>
+          <button
+            v-else
+            type="button"
+            class="log-it"
+            :disabled="busyId !== null && busyId !== undefined"
+            @click="emit('logDue', row.id)"
+          >
+            {{ busyId === row.id ? '…' : 'Log it' }}
+          </button>
         </li>
         <li v-if="rows.length === 0" class="empty">No dues this month.</li>
       </ul>
@@ -176,6 +185,9 @@ const diffNote = (): string | null => {
   color: var(--color-onPrimary);
   font-size: var(--text-sm);
   font-weight: 700;
+}
+.log-it:disabled {
+  opacity: 0.4;
 }
 .empty {
   padding: 12px 2px;

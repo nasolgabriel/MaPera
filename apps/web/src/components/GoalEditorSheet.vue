@@ -6,15 +6,21 @@ import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import { formatDisplayDate } from '../utils/dateFormat';
+import SelectSheet, { type SelectOption } from './SelectSheet.vue';
+import DatePickerSheet from './DatePickerSheet.vue';
 import type { Goal } from '../db/repositories/types';
 
-const props = defineProps<{ goal: Goal | null }>();
+const props = defineProps<{ goal: Goal | null; busy?: boolean }>();
 const emit = defineEmits<{ save: [goal: Goal]; remove: [id: string]; close: [] }>();
 
 useSheetGuard(() => emit('close'));
 const router = useRouter();
 const store = useLedgerStore();
 const confirmingDelete = ref(false);
+const pickingAccount = ref(false);
+const pickingDeadline = ref(false);
+const isBusy = computed(() => props.busy ?? false);
 
 /** A goal saves into a savings-flagged account (§8.1). */
 const savingsAccounts = computed(() =>
@@ -27,6 +33,28 @@ const deadline = ref(props.goal?.deadline ?? '');
 const accountId = ref(props.goal?.account_id ?? savingsAccounts.value[0]?.id ?? '');
 
 const isEdit = computed(() => props.goal !== null);
+
+const accountOptions = computed<SelectOption[]>(() =>
+  savingsAccounts.value.map((a) => ({
+    value: a.id,
+    label: a.name,
+    color: a.essence_color,
+  })),
+);
+
+const accountLabel = computed(
+  () => store.accounts.find((a) => a.id === accountId.value)?.name ?? 'Select account',
+);
+
+const deadlineLabel = computed(() =>
+  deadline.value ? formatDisplayDate(deadline.value, 'Optional') : 'Optional',
+);
+
+const targetError = computed(() => {
+  const trimmed = targetText.value.trim().replace(/,/g, '');
+  if (trimmed === '') return null;
+  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid target amount.';
+});
 
 /** Pesos-as-typed → integer centavos (2-decimal). */
 const targetCentavos = computed(() => {
@@ -41,7 +69,12 @@ function centavosToText(c: number): string {
 }
 
 const canSave = computed(
-  () => name.value.trim() !== '' && targetCentavos.value > 0 && accountId.value !== '',
+  () =>
+    !isBusy.value &&
+    name.value.trim() !== '' &&
+    targetError.value === null &&
+    targetCentavos.value > 0 &&
+    accountId.value !== '',
 );
 
 function openAccounts(): void {
@@ -50,6 +83,7 @@ function openAccounts(): void {
 }
 
 function requestDelete(): void {
+  if (isBusy.value) return;
   if (!confirmingDelete.value) {
     confirmingDelete.value = true;
     return;
@@ -92,32 +126,96 @@ function save(): void {
             aria-label="Target amount"
           />
         </div>
+        <p v-if="targetError" class="error" role="alert">{{ targetError }}</p>
       </label>
 
       <div v-if="savingsAccounts.length === 0" class="empty-acct">
         <span class="empty-msg">Add a bank, e-wallet, or investment account first.</span>
         <button type="button" class="acct-link" @click="openAccounts">Add account</button>
       </div>
-      <label v-else class="field">
+      <div v-else class="field">
         <span class="field-label">Save into</span>
-        <select v-model="accountId" class="text" aria-label="Linked savings account">
-          <option v-for="a in savingsAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
-      </label>
+        <button
+          type="button"
+          class="text picker-btn"
+          aria-label="Linked savings account"
+          @click="pickingAccount = true"
+        >
+          <span class="picker-text">{{ accountLabel }}</span>
+          <svg
+            class="picker-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+      </div>
 
-      <label class="field">
+      <div class="field">
         <span class="field-label">Deadline (optional)</span>
-        <input v-model="deadline" type="date" class="text" aria-label="Deadline" />
-      </label>
+        <button
+          type="button"
+          class="text picker-btn"
+          :class="{ placeholder: !deadline }"
+          aria-label="Deadline"
+          @click="pickingDeadline = true"
+        >
+          <span class="picker-text">{{ deadlineLabel }}</span>
+          <svg
+            class="picker-chevron"
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <path d="M16 2v4M8 2v4M3 10h18" />
+          </svg>
+        </button>
+      </div>
 
       <div class="actions">
-        <button v-if="isEdit" class="delete" aria-label="Delete goal" @click="requestDelete">
+        <button v-if="isEdit" type="button" class="delete" :disabled="isBusy" aria-label="Delete goal" @click="requestDelete">
           {{ confirmingDelete ? 'Tap again to delete' : 'Delete' }}
         </button>
-        <button class="cancel" @click="emit('close')">Cancel</button>
-        <button class="save" :disabled="!canSave" @click="save">Save</button>
+        <button type="button" class="cancel" @click="emit('close')">Cancel</button>
+        <button type="button" class="save" :disabled="!canSave" @click="save">{{ isBusy ? '…' : 'Save' }}</button>
       </div>
     </section>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="pickingAccount"
+        v-model="accountId"
+        :options="accountOptions"
+        title="Save into"
+        empty-message="No savings accounts available."
+        @close="pickingAccount = false"
+      />
+    </Transition>
+    <Transition name="sheet">
+      <DatePickerSheet
+        v-if="pickingDeadline"
+        v-model="deadline"
+        title="Deadline"
+        :clearable="true"
+        :today-iso="store.today || undefined"
+        @close="pickingDeadline = false"
+      />
+    </Transition>
   </div>
 </template>
 
@@ -146,6 +244,34 @@ function save(): void {
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+}
+.picker-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.picker-btn.placeholder {
+  color: var(--color-textDim);
+}
+.picker-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-chevron {
+  flex: none;
+  color: var(--color-textDim);
+}
+.error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 .amount-row {
   display: flex;
