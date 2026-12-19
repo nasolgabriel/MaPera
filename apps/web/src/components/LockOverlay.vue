@@ -56,13 +56,14 @@ onMounted(() => {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: var(--color-bg);
+  background: var(--surface-canvas);
   padding: calc(16px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 20px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .spacer-top {
   flex: 0.6;
@@ -87,17 +88,36 @@ onMounted(() => {
 }
 .wordmark {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .hint {
   margin: 0;
-  min-height: 16px;
-  font-size: 11px;
+  min-height: 18px;
+  font-size: var(--text-sm);
   text-align: center;
   color: var(--color-textDim);
 }
 .hint.warn {
   color: var(--color-danger);
+}
+.lock-fade-enter-active .mark {
+  transition:
+    transform 220ms var(--ease-out-expo),
+    opacity 220ms var(--ease-out-expo);
+}
+.lock-fade-enter-from .mark {
+  opacity: 0;
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lock-fade-enter-from .mark {
+    transform: none !important;
+  }
+  .lock-fade-enter-active .mark {
+    transition-property: opacity !important;
+    transition-duration: 120ms !important;
+  }
 }
 </style>

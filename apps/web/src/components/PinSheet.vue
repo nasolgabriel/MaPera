@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import PinPad from './PinPad.vue';
 import { useSheetGuard } from '../composables/useSheetGuard';
 
@@ -40,6 +40,21 @@ function reset(): void {
   newPin = '';
   shake.value += 1;
 }
+
+watch(
+  () => props.error,
+  (err, prev) => {
+    if (props.mode !== 'change') return;
+    if (err === null || err === undefined) return;
+    const wasAdvanced = index.value > 0;
+    index.value = 0;
+    oldPin = null;
+    newPin = '';
+    if (prev === null || prev === undefined || wasAdvanced) {
+      shake.value += 1;
+    }
+  },
+);
 
 function submit(pin: string): void {
   mismatch.value = false;
@@ -91,18 +106,22 @@ function submit(pin: string): void {
 <style scoped>
 .sheet {
   align-items: center;
-  gap: 14px;
+  gap: 16px;
+  --pin-key-bg: var(--surface-subtle);
+  --pin-key-active-bg: var(--color-border);
+  --pin-key-shadow: none;
+  --pin-key-border: 1px solid var(--divider-subtle);
 }
 .title {
   margin: 0;
   align-self: flex-start;
-  font-size: 16px;
+  font-size: var(--text-lg);
   font-weight: 800;
 }
 .hint {
   margin: 0;
-  min-height: 16px;
-  font-size: 11px;
+  min-height: 18px;
+  font-size: var(--text-sm);
   text-align: center;
   color: var(--color-textDim);
 }
@@ -111,10 +130,11 @@ function submit(pin: string): void {
 }
 .cancel {
   align-self: stretch;
-  border-radius: 10px;
+  min-height: 48px;
+  border-radius: var(--radius-pill);
   border: 1px solid var(--color-border);
   color: var(--color-textDim);
-  font-size: 13px;
+  font-size: var(--text-base);
   font-weight: 600;
 }
 </style>

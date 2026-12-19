@@ -130,19 +130,21 @@ defineExpose({
 
 <style scoped>
 .pad {
+  width: 100%;
+  max-width: 312px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
+  gap: 24px;
 }
 .dots {
   display: flex;
-  gap: 10px;
-  min-height: 12px;
+  gap: 16px;
+  min-height: 14px;
 }
 .dot {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
   background: var(--color-border);
   transition: background-color var(--dur-press) var(--ease-standard),
@@ -174,18 +176,22 @@ defineExpose({
   }
 }
 .keys {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 56px);
-  gap: 10px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: clamp(10px, 1.5dvh, 12px);
 }
 .key {
-  height: 44px;
-  min-height: 44px;
-  min-width: 56px;
-  border-radius: 10px;
-  background: var(--color-muted);
+  height: clamp(56px, 8dvh, 68px);
+  min-height: 56px;
+  border-radius: var(--radius-tile);
+  background: var(--pin-key-bg, var(--surface-card));
+  box-shadow: var(--pin-key-shadow, var(--shadow-card));
+  border: var(--pin-key-border, var(--key-border));
   color: var(--color-text);
-  font-size: 17px;
+  font-family: 'Spline Sans Mono', monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(22px, 3dvh, 26px);
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -194,26 +200,27 @@ defineExpose({
     background-color var(--dur-press) var(--ease-standard);
 }
 .key:active:not(:disabled) {
-  transform: scale(0.94);
-  background: var(--color-border);
+  transform: scale(0.95);
+  background: var(--pin-key-active-bg, var(--surface-subtle));
 }
 .key:disabled {
   opacity: 0.45;
 }
 .key.ghost {
   background: transparent;
-  border: 2px solid var(--color-primary);
+  box-shadow: none;
+  border: 1.5px solid var(--color-border);
   color: var(--color-primary);
 }
 .key.ghost:active:not(:disabled) {
   background: var(--color-muted);
 }
 .spacer {
-  min-width: 56px;
+  min-width: 0;
 }
 .glyph {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
 }
 @media (prefers-reduced-motion: reduce) {
   .dot,

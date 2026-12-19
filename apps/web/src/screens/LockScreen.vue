@@ -5,6 +5,7 @@ import CategoryIcon from '../components/CategoryIcon.vue';
 import PinSheet from '../components/PinSheet.vue';
 import { useLockStore } from '../stores/lock';
 import { encryptionSupported } from '../db/drivers/capacitorDriver';
+import { formatCooldown } from '../domain/lock';
 
 type SheetMode = 'set' | 'verify' | 'change';
 
@@ -17,6 +18,12 @@ const sheetTitle = computed(() => {
   if (sheet.value === 'change') return 'Change PIN';
   return 'Turn off the lock';
 });
+
+const sheetError = computed(() =>
+  lock.throttled
+    ? `Too many attempts · try again in ${formatCooldown(lock.cooldownLeftMs)}`
+    : lock.error,
+);
 
 const biometricNote = computed(() => {
   if (!encryptionSupported()) return 'Biometrics require the Android build';
@@ -144,15 +151,18 @@ onMounted(() => {
       Browser preview: the PIN gate works, while SQLite file encryption runs on Android builds.
     </p>
 
-    <PinSheet
-      v-if="sheet !== null"
-      :mode="sheet"
-      :title="sheetTitle"
-      :busy="lock.busy"
-      :error="lock.error"
-      @done="done"
-      @close="sheet = null"
-    />
+    <Transition name="sheet">
+      <PinSheet
+        v-if="sheet !== null"
+        :key="sheet"
+        :mode="sheet"
+        :title="sheetTitle"
+        :busy="lock.busy || lock.throttled"
+        :error="sheetError"
+        @done="done"
+        @close="sheet = null"
+      />
+    </Transition>
   </main>
 </template>
 
@@ -306,5 +316,14 @@ onMounted(() => {
 .notice.warn {
   background: var(--surface-accent-tint);
   color: var(--color-accentText);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch {
+    transition: background-color 120ms ease;
+  }
+  .knob {
+    transition: background 120ms ease;
+  }
 }
 </style>

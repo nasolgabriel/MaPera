@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
-import { encryptDatabase, rekeyDatabase, setDbKey } from '../db';
+import { closeDb, encryptDatabase, hasDbKey, rekeyDatabase, setDbKey } from '../db';
 import { encryptionSupported } from '../db/drivers/capacitorDriver';
 import { biometryStatus, promptBiometric } from '../lock/biometric';
 import {
@@ -14,6 +14,7 @@ import {
 import { constantTimeEqual, deriveDbKey, deriveVerifier, randomSalt } from '../lock/pinCrypto';
 import {
   cooldownUntil as nextCooldownUntil,
+  formatCooldown,
   isThrottled,
   isValidPin,
   remainingCooldownMs,
@@ -29,6 +30,7 @@ export const useLockStore = defineStore('lock', () => {
   const biometricAvailable = ref(false);
   const biometricLabel = ref('Biometrics');
   const now = ref(Date.now());
+  const liveKey = ref(false);
 
   let hiddenAt: number | null = null;
   let ticker: number | undefined;
@@ -40,7 +42,12 @@ export const useLockStore = defineStore('lock', () => {
     remainingCooldownMs(settings.value?.cooldownUntil ?? null, now.value),
   );
   const biometricOffered = computed(
-    () => locked.value && biometricEnabled.value && biometricAvailable.value && !throttled.value,
+    () =>
+      locked.value &&
+      biometricEnabled.value &&
+      biometricAvailable.value &&
+      !throttled.value &&
+      liveKey.value,
   );
 
   function persist(next: LockSettings | null): void {
@@ -53,6 +60,7 @@ export const useLockStore = defineStore('lock', () => {
     if (ticker !== undefined) return;
     ticker = window.setInterval(() => {
       now.value = Date.now();
+      if (!locked.value && !throttled.value) stopTicker();
     }, 500);
   }
 
@@ -73,6 +81,7 @@ export const useLockStore = defineStore('lock', () => {
     const stored = readLockSettings();
     settings.value = stored;
     locked.value = stored !== null;
+    liveKey.value = false;
     hydrated.value = true;
     if (locked.value) startTicker();
     void refreshBiometry();
@@ -82,11 +91,15 @@ export const useLockStore = defineStore('lock', () => {
     const current = settings.value;
     if (current === null) return;
     const failedAttempts = current.failedAttempts + 1;
+    const ts = Date.now();
+    now.value = ts;
+    const until = nextCooldownUntil(failedAttempts, ts);
     persist({
       ...current,
       failedAttempts,
-      cooldownUntil: nextCooldownUntil(failedAttempts, Date.now()),
+      cooldownUntil: until,
     });
+    if (until !== null) startTicker();
   }
 
   function clearFailures(): void {
@@ -120,6 +133,7 @@ export const useLockStore = defineStore('lock', () => {
         return false;
       }
       setDbKey(await deriveDbKey(pin, current.salt));
+      liveKey.value = true;
       clearFailures();
       locked.value = false;
       hiddenAt = null;
@@ -131,7 +145,7 @@ export const useLockStore = defineStore('lock', () => {
   }
 
   async function unlockWithBiometric(): Promise<boolean> {
-    if (!biometricOffered.value) return false;
+    if (!biometricOffered.value || !hasDbKey()) return false;
     busy.value = true;
     error.value = null;
     try {
@@ -159,6 +173,7 @@ export const useLockStore = defineStore('lock', () => {
       const verifier = await deriveVerifier(pin, salt);
       const key = await deriveDbKey(pin, salt);
       await encryptDatabase(key);
+      liveKey.value = true;
       persist({ salt, verifier, biometric: false, failedAttempts: 0, cooldownUntil: null });
       return true;
     } catch {
@@ -172,6 +187,11 @@ export const useLockStore = defineStore('lock', () => {
   async function disableLock(pin: string): Promise<boolean> {
     const current = settings.value;
     if (current === null) return true;
+    now.value = Date.now();
+    if (throttled.value) {
+      error.value = `Too many attempts · try again in ${formatCooldown(cooldownLeftMs.value)}`;
+      return false;
+    }
     busy.value = true;
     error.value = null;
     try {
@@ -187,6 +207,7 @@ export const useLockStore = defineStore('lock', () => {
         writeParkedDbKey(parkedKey);
         setDbKey(parkedKey);
       }
+      liveKey.value = false;
       persist(null);
       locked.value = false;
       stopTicker();
@@ -202,6 +223,11 @@ export const useLockStore = defineStore('lock', () => {
   async function changePin(oldPin: string, newPin: string): Promise<boolean> {
     const current = settings.value;
     if (current === null) return false;
+    now.value = Date.now();
+    if (throttled.value) {
+      error.value = `Too many attempts · try again in ${formatCooldown(cooldownLeftMs.value)}`;
+      return false;
+    }
     if (!isValidPin(newPin)) {
       error.value = 'Enter a 4-digit PIN';
       return false;
@@ -220,7 +246,9 @@ export const useLockStore = defineStore('lock', () => {
       const newKey = await deriveDbKey(newPin, salt);
       await rekeyDatabase(oldKey, newKey);
       setDbKey(newKey);
+      liveKey.value = true;
       persist({ ...current, salt, verifier, failedAttempts: 0, cooldownUntil: null });
+      stopTicker();
       return true;
     } catch {
       error.value = 'Could not change the PIN';
@@ -241,6 +269,8 @@ export const useLockStore = defineStore('lock', () => {
   function lockNow(): void {
     if (settings.value === null) return;
     setDbKey(null);
+    liveKey.value = false;
+    void closeDb();
     locked.value = true;
     error.value = null;
     now.value = Date.now();
@@ -254,7 +284,12 @@ export const useLockStore = defineStore('lock', () => {
 
   function noteVisible(): void {
     if (settings.value === null || locked.value) return;
-    if (shouldRelock(hiddenAt, Date.now())) lockNow();
+    if (shouldRelock(hiddenAt, Date.now())) {
+      locked.value = true;
+      error.value = null;
+      now.value = Date.now();
+      startTicker();
+    }
     hiddenAt = null;
   }
 
