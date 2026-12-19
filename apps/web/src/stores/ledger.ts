@@ -15,7 +15,7 @@ import { createSplitPresetsRepo } from '../db/repositories/splitPresetsRepo';
 import { createSweepsRepo } from '../db/repositories/sweepsRepo';
 import { createTransactionsRepo } from '../db/repositories/transactionsRepo';
 import {
-  budgetConsumed, budgetRemaining, budgetUsed, categorySpent, dailySafeSpend, spentByCategory, totalCap, vsBudget,
+  budgetConsumed, budgetDonutSummary, budgetRemaining, budgetUsed, categorySpent, dailySafeSpend, spentByCategory, totalCap, vsBudget,
 } from '../domain/budgets';
 import {
   accountGrowthSeries, expenseSeries, monthKeys, netSeries, savingsComparison, savingsSeries,
@@ -125,6 +125,7 @@ export const useLedgerStore = defineStore('ledger', () => {
   const savedItems = ref<SavedItem[]>([]);
   const discountLogs = ref<DiscountLog[]>([]);
   const sweeps = ref<Sweep[]>([]);
+  const liveMonthBudgets = ref<Budget[]>([]);
   const lastMonthBudgets = ref<Budget[]>([]);
   const discountRules: DiscountRule[] = (discountRulesFile as DiscountRuleSet).rules;
   const discountRulesVersion = (discountRulesFile as DiscountRuleSet).version;
@@ -133,8 +134,13 @@ export const useLedgerStore = defineStore('ledger', () => {
   const month = ref(liveMonth.value); // §6.1 month switcher moves this
   const loaded = ref(false);
 
-  watch(liveMonth, (now, was) => {
-    if (month.value === was) void setMonth(now);
+  watch(liveMonth, async (now, was) => {
+    if (month.value === was) await setMonth(now);
+    if (!loaded.value) return;
+    const db = await getDb();
+    const budgetsRepo = createBudgetsRepo(db);
+    liveMonthBudgets.value = await budgetsRepo.listByMonth(now);
+    lastMonthBudgets.value = await budgetsRepo.listByMonth(shiftMonthKey(now, -1));
   });
 
   function refreshToday(): void {
@@ -142,6 +148,9 @@ export const useLedgerStore = defineStore('ledger', () => {
   }
 
   const recent = computed(() => transactions.value.slice(0, RECENTS_LIMIT));
+  const monthRecent = computed(() =>
+    transactions.value.filter((t) => t.date.slice(0, 7) === month.value).slice(0, RECENTS_LIMIT),
+  );
 
   /** §6 hub ring: budget consumed, clamped to [0,1]; null = no caps set. */
   const hubGauge = computed(() => {
@@ -157,6 +166,10 @@ export const useLedgerStore = defineStore('ledger', () => {
   const spendSlices = computed(() => spentByCategory(accounts.value, transactions.value, month.value));
   /** Σ cap of the visible month (donut "of ₱X"). */
   const capTotal = computed(() => totalCap(budgets.value, month.value));
+  /** Donut summary (totalSpent, cappedSpent, spentPct, slices) computed in domain (§8.4). */
+  const budgetDonut = computed(() =>
+    budgetDonutSummary(spendSlices.value, budgets.value, capTotal.value, month.value),
+  );
   /** budget_remaining(t) — donut center (§8.4). */
   const remainingBudget = computed(() =>
     budgetRemaining(accounts.value, transactions.value, budgets.value, month.value),
@@ -256,7 +269,10 @@ export const useLedgerStore = defineStore('ledger', () => {
   // ── B12 Gamification (§7.4) — streak/milestones/sweep derived live via domain/gamification ──
 
   const sweptWeeks = computed(() => sweptWeekKeys(sweeps.value, transactions.value));
-  const sweptMonths = computed(() => new Set(sweeps.value.map((s) => s.month)));
+  const sweptMonths = computed(() => {
+    const txnIds = new Set(transactions.value.map((t) => t.id));
+    return new Set(sweeps.value.filter((s) => txnIds.has(s.transaction_id)).map((s) => s.month));
+  });
   const savingStreak = computed(() =>
     streak(accounts.value, transactions.value, today.value, sweptWeeks.value),
   );
@@ -378,8 +394,10 @@ export const useLedgerStore = defineStore('ledger', () => {
     if (cur === null || prev === null) return null;
     return momChange(cur.pct, prev.pct);
   });
-  /** vs_budget(t) for the loaded month (§8.4) — the spend-vs-budget card; null with no caps. */
-  const spendVsBudget = computed(() => vsBudget(accounts.value, transactions.value, budgets.value, month.value));
+  /** vs_budget(t) for the live month (§8.4) — the Statistics spend-vs-budget card; null with no caps. */
+  const spendVsBudget = computed(() =>
+    vsBudget(accounts.value, transactions.value, liveMonthBudgets.value, liveMonth.value),
+  );
 
   // ── B13 Essence colors (§5 / §6.7) — per-account balance lines for the D1 growth card ──
 
@@ -398,9 +416,11 @@ export const useLedgerStore = defineStore('ledger', () => {
 
   async function runLoad(): Promise<void> {
     const db = await getDb();
+    const budgetsRepo = createBudgetsRepo(db);
     accounts.value = await createAccountsRepo(db).list();
     categories.value = await createCategoriesRepo(db).list();
-    budgets.value = await createBudgetsRepo(db).listByMonth(month.value);
+    budgets.value = await budgetsRepo.listByMonth(month.value);
+    liveMonthBudgets.value = await budgetsRepo.listByMonth(liveMonth.value);
     presets.value = await createSplitPresetsRepo(db).list();
     goals.value = await createGoalsRepo(db).list();
     recurring.value = await createRecurringRepo(db).list();
@@ -408,7 +428,7 @@ export const useLedgerStore = defineStore('ledger', () => {
     savedItems.value = await createSavedItemsRepo(db).list();
     discountLogs.value = await createDiscountLogsRepo(db).list();
     sweeps.value = await createSweepsRepo(db).list();
-    lastMonthBudgets.value = await createBudgetsRepo(db).listByMonth(shiftMonthKey(liveMonth.value, -1));
+    lastMonthBudgets.value = await budgetsRepo.listByMonth(shiftMonthKey(liveMonth.value, -1));
     await refreshTransactions(db);
     await runRecurring(); // §7.3 catch-up: post any auto-transfers/dues that came due while away
     loaded.value = true;
@@ -444,7 +464,10 @@ export const useLedgerStore = defineStore('ledger', () => {
   /** §6.1 recents swipe-left delete. Derived stats recompute reactively (invariant 4). */
   async function deleteTransaction(id: string): Promise<void> {
     const db = await getDb();
+    const sweepsRepo = createSweepsRepo(db);
+    await sweepsRepo.removeByTransactionId(id);
     await createTransactionsRepo(db).remove(id);
+    sweeps.value = await sweepsRepo.list();
     await refreshTransactions(db);
   }
 
@@ -474,7 +497,16 @@ export const useLedgerStore = defineStore('ledger', () => {
     } else {
       await repo.create({ id: crypto.randomUUID(), category_id: categoryId, month: capMonth, cap_amount: capCentavos });
     }
-    if (capMonth === month.value) budgets.value = await repo.listByMonth(capMonth);
+    if (
+      capMonth === month.value ||
+      capMonth === liveMonth.value ||
+      capMonth === shiftMonthKey(liveMonth.value, -1)
+    ) {
+      const updated = await repo.listByMonth(capMonth);
+      if (capMonth === month.value) budgets.value = updated;
+      if (capMonth === liveMonth.value) liveMonthBudgets.value = updated;
+      if (capMonth === shiftMonthKey(liveMonth.value, -1)) lastMonthBudgets.value = updated;
+    }
   }
 
   /** §7.3 payday split. Amounts come from domain allocateSplit — no math here.
@@ -749,62 +781,79 @@ export const useLedgerStore = defineStore('ledger', () => {
     const db = await getDb();
     const t = payload.tables;
 
-    const clearOrder = [
-      'sweeps',
-      'discount_logs',
-      'investment_values',
-      'transactions',
-      'budgets',
-      'goals',
-      'recurring',
-      'saved_items',
-      'split_presets',
-      'categories',
-      'accounts',
-    ] as const;
-    for (const table of clearOrder) {
-      await db.run(`DELETE FROM ${table}`);
+    const writeAll = async (): Promise<void> => {
+      const clearOrder = [
+        'sweeps',
+        'discount_logs',
+        'investment_values',
+        'transactions',
+        'budgets',
+        'goals',
+        'recurring',
+        'saved_items',
+        'split_presets',
+        'categories',
+        'accounts',
+      ] as const;
+      for (const table of clearOrder) {
+        await db.run(`DELETE FROM ${table}`);
+      }
+
+      const accountsRepo = createAccountsRepo(db);
+      for (const row of t.accounts) await accountsRepo.create(row);
+
+      const categoriesRepo = createCategoriesRepo(db);
+      for (const row of t.categories) await categoriesRepo.create(row);
+
+      const presetsRepo = createSplitPresetsRepo(db);
+      for (const row of t.split_presets) await presetsRepo.create(row);
+
+      const savedItemsRepo = createSavedItemsRepo(db);
+      for (const row of t.saved_items) await savedItemsRepo.create(row);
+
+      const recurringRepo = createRecurringRepo(db);
+      for (const row of t.recurring) await recurringRepo.create(row);
+
+      const goalsRepo = createGoalsRepo(db);
+      for (const row of t.goals) await goalsRepo.create(row);
+
+      const budgetsRepo = createBudgetsRepo(db);
+      for (const row of t.budgets) await budgetsRepo.create(row);
+
+      const transactionsRepo = createTransactionsRepo(db);
+      for (const row of t.transactions) await transactionsRepo.create(row);
+
+      const investmentRepo = createInvestmentValuesRepo(db);
+      for (const row of t.investment_values) await investmentRepo.create(row);
+
+      const discountRepo = createDiscountLogsRepo(db);
+      for (const row of t.discount_logs) await discountRepo.create(row);
+
+      const sweepsRepo = createSweepsRepo(db);
+      for (const row of t.sweeps) await sweepsRepo.create(row);
+    };
+
+    if (db.transaction) {
+      await db.transaction(writeAll);
+    } else {
+      await db.run('BEGIN');
+      try {
+        await writeAll();
+        await db.run('COMMIT');
+      } catch (err) {
+        try {
+          await db.run('ROLLBACK');
+        } catch {}
+        throw err;
+      }
     }
-
-    const accountsRepo = createAccountsRepo(db);
-    for (const row of t.accounts) await accountsRepo.create(row);
-
-    const categoriesRepo = createCategoriesRepo(db);
-    for (const row of t.categories) await categoriesRepo.create(row);
-
-    const presetsRepo = createSplitPresetsRepo(db);
-    for (const row of t.split_presets) await presetsRepo.create(row);
-
-    const savedItemsRepo = createSavedItemsRepo(db);
-    for (const row of t.saved_items) await savedItemsRepo.create(row);
-
-    const recurringRepo = createRecurringRepo(db);
-    for (const row of t.recurring) await recurringRepo.create(row);
-
-    const goalsRepo = createGoalsRepo(db);
-    for (const row of t.goals) await goalsRepo.create(row);
-
-    const budgetsRepo = createBudgetsRepo(db);
-    for (const row of t.budgets) await budgetsRepo.create(row);
-
-    const transactionsRepo = createTransactionsRepo(db);
-    for (const row of t.transactions) await transactionsRepo.create(row);
-
-    const investmentRepo = createInvestmentValuesRepo(db);
-    for (const row of t.investment_values) await investmentRepo.create(row);
-
-    const discountRepo = createDiscountLogsRepo(db);
-    for (const row of t.discount_logs) await discountRepo.create(row);
-
-    const sweepsRepo = createSweepsRepo(db);
-    for (const row of t.sweeps) await sweepsRepo.create(row);
 
     await load();
   }
 
   return {
-    accounts, categories, transactions, budgets, presets, goals, recurring, investmentValues, savedItems, discountLogs, discountRules, discountRulesVersion, sweeps, month, today, liveMonth, recent, hubGauge, loaded,
-    accountBalances, spendSlices, capTotal, remainingBudget,
+    accounts, categories, transactions, budgets, liveMonthBudgets, presets, goals, recurring, investmentValues, savedItems, discountLogs, discountRules, discountRulesVersion, sweeps, month, today, liveMonth, recent, monthRecent, hubGauge, loaded,
+    accountBalances, spendSlices, capTotal, budgetDonut, remainingBudget,
     capsByCategory, spentByCappedCategory, usedByCategory, daysLeft, safeSpendToday,
     daySpends, dayCap, monthCells, weekDays, weekTotal, previousWeekTotal, weekChange, weekAverage,
     savingsAccountsView, totalSavedAmount, savingsRateInfo, goalAvgContribution, goalProjections,

@@ -1179,3 +1179,132 @@ describe('restoreTransaction', () => {
     expect(store.accountBalances.get(cashId)).toBe(initialCash - 25000);
   });
 });
+
+describe('M7 store regressions (BUG-004, BUG-018, BUG-020, BUG-021, BUG-022)', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('monthRecent filters transactions to the active month and caps at 5 (BUG-004)', async () => {
+    const store = useLedgerStore();
+    store.month = MONTH;
+    await store.load();
+
+    await store.addTransaction({
+      amount: 5000, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: 'cat-food', date: '2026-08-02', note: 'August coffee',
+    });
+    for (let i = 1; i <= 4; i += 1) {
+      await store.addTransaction({
+        amount: 1000 * i, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+        category_id: 'cat-food', date: `2026-07-1${i}`, note: `July-${i}`,
+      });
+    }
+
+    expect(store.recent.some((t) => t.date === '2026-08-02')).toBe(true);
+    expect(store.monthRecent).toHaveLength(5);
+    expect(store.monthRecent.every((t) => t.date.startsWith('2026-07'))).toBe(true);
+
+    await store.setMonth('2026-08');
+    expect(store.monthRecent).toHaveLength(1);
+    expect(store.monthRecent[0]!.note).toBe('August coffee');
+  });
+
+  it('orders same-date transactions deterministically by rowid DESC (BUG-020)', async () => {
+    const store = useLedgerStore();
+    await store.load();
+
+    const first = await store.addTransaction({
+      amount: 1100, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: 'cat-food', date: '2026-07-14', note: 'First logged',
+    });
+    const second = await store.addTransaction({
+      amount: 2200, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: 'cat-food', date: '2026-07-14', note: 'Second logged',
+    });
+
+    const repo = createTransactionsRepo(dbRef.current!);
+    const listed = (await repo.list()).filter((t) => t.date === '2026-07-14');
+    expect(listed.map((t) => t.id)).toEqual([second.id, first.id]);
+    const byAcc = (await repo.listByAccount('acc-cash')).filter((t) => t.date === '2026-07-14');
+    expect(byAcc.map((t) => t.id)).toEqual([second.id, first.id]);
+    expect(store.monthRecent[0]!.id).toBe(second.id);
+  });
+
+  it('deleteTransaction removes the matching sweep row and refreshes sweptMonths (BUG-021)', async () => {
+    await createBudgetsRepo(dbRef.current!).create({
+      id: 'bud-food-jun', category_id: 'cat-food', month: '2026-06', cap_amount: 1000000,
+    });
+    await createTransactionsRepo(dbRef.current!).create({
+      id: 'txn-jun-food', amount: 880000, kind: 'expense', account_id: 'acc-bank', to_account_id: null,
+      category_id: 'cat-food', date: '2026-06-10', note: null,
+      discount_rule_id: null, recurring_id: null, saved_item_id: null,
+    });
+    const store = useLedgerStore();
+    await store.load();
+    expect(store.underBudgetSweep).toEqual({ month: '2026-06', leftover: 120000 });
+
+    await store.sweepUnderBudget('acc-cash', 'acc-bank');
+    expect(store.sweeps).toHaveLength(1);
+    expect(store.underBudgetSweep).toBeNull();
+
+    const sweepTxnId = store.sweeps[0]!.transaction_id;
+    await store.deleteTransaction(sweepTxnId);
+
+    expect(store.sweeps).toHaveLength(0);
+    expect(await createSweepsRepo(dbRef.current!).list()).toHaveLength(0);
+    expect(store.underBudgetSweep).toEqual({ month: '2026-06', leftover: 120000 });
+  });
+
+  it('refreshes liveMonthBudgets and lastMonthBudgets on setCap and month rollover (BUG-018, BUG-022)', async () => {
+    await createTransactionsRepo(dbRef.current!).create({
+      id: 'txn-jun-food', amount: 880000, kind: 'expense', account_id: 'acc-bank', to_account_id: null,
+      category_id: 'cat-food', date: '2026-06-10', note: null,
+      discount_rule_id: null, recurring_id: null, saved_item_id: null,
+    });
+    const store = useLedgerStore();
+    store.month = MONTH;
+    await store.load();
+
+    // Viewing a different month still refreshes liveMonthBudgets & spendVsBudget when setCap targets liveMonth.
+    await store.setMonth('2026-05');
+    expect(store.spendVsBudget).toBeCloseTo(-10); // 13,500 / 15,000 - 1
+    await store.setCap('cat-food', 2000000, MONTH); // total live cap becomes 25,000
+    expect(store.liveMonthBudgets.find((b) => b.category_id === 'cat-food')?.cap_amount).toBe(2000000);
+    expect(store.spendVsBudget).toBeCloseTo(-46); // (13,500 - 25,000) / 25,000 * 100
+
+    // Targeting shiftMonthKey(liveMonth, -1) refreshes lastMonthBudgets -> underBudgetSweep updates.
+    expect(store.underBudgetSweep).toBeNull();
+    await store.setCap('cat-food', 1000000, '2026-06');
+    expect(store.underBudgetSweep).toEqual({ month: '2026-06', leftover: 120000 });
+
+    // Month rollover reloads liveMonthBudgets (August) and lastMonthBudgets (July).
+    await store.setCap('cat-food', 1000000, MONTH); // restore July leftover to 150,000 (15,000 - 13,500)
+    store.today = '2026-08-01';
+    await settle();
+    expect(store.liveMonth).toBe('2026-08');
+    expect(store.liveMonthBudgets).toHaveLength(0);
+    expect(store.spendVsBudget).toBeNull();
+    expect(store.underBudgetSweep).toEqual({ month: '2026-07', leftover: 150000 });
+  });
+
+  it('rolls back all tables atomically when restoreBackup fails mid-write (BUG-021)', async () => {
+    const store = useLedgerStore();
+    await store.load();
+    await store.addTransaction({
+      amount: 4200, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: 'cat-food', date: '2026-07-14', note: 'Before failed restore',
+    });
+
+    const raw = await store.exportBackupJson('2026-07-21T08:00:00.000Z');
+    const broken = JSON.parse(raw);
+    // Duplicate primary key inside transactions triggers a mid-restore SQL error AFTER DELETEs ran.
+    broken.tables.transactions.push({ ...broken.tables.transactions[0] });
+
+    await expect(store.restoreBackup(broken)).rejects.toThrow();
+
+    // Existing DB rows must remain completely intact (rolled back, not wiped).
+    const accounts = await createAccountsRepo(dbRef.current!).list();
+    const txns = await createTransactionsRepo(dbRef.current!).list();
+    expect(accounts).toHaveLength(2);
+    expect(txns.some((t) => t.note === 'Before failed restore')).toBe(true);
+  });
+});
