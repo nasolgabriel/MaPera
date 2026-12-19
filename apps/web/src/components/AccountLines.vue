@@ -145,4 +145,17 @@ const revealed = useReveal(() => lines.value.length > 0);
   font-size: var(--text-xs);
   color: var(--color-textDim);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .host {
+    transform: none;
+    transition-property: opacity;
+    transition-duration: 120ms;
+  }
+
+  .draw {
+    clip-path: none;
+    transition: none;
+  }
+}
 </style>

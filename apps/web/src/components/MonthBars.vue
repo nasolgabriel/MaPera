@@ -264,4 +264,25 @@ const ariaText = computed(() => tooltipText.value || props.label);
   color: var(--color-text);
   font-weight: 700;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .host {
+    transition-duration: 120ms;
+  }
+
+  .plot {
+    transition-duration: 120ms;
+  }
+
+  .marker {
+    transition: none;
+  }
+
+  .bar {
+    transform: scaleY(1);
+    transition-property: fill;
+    transition-duration: 120ms;
+    transition-delay: 0ms;
+  }
+}
 </style>

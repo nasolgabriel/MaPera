@@ -25,11 +25,9 @@ const previousMonthLabel = computed(() => {
   return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
 });
 
-const utilWidth = computed(() => {
-  const u = props.card.utilization;
-  if (u === null) return '0%';
-  return `${Math.min(Math.max(u, 0), 100)}%`;
-});
+const utilScale = computed(() =>
+  props.card.utilization === null ? 0 : Math.min(Math.max(props.card.utilization, 0), 100) / 100,
+);
 
 const limitText = computed(() =>
   props.card.creditLimit === null ? 'no limit set' : `of ${pesoWhole(props.card.creditLimit)}`,
@@ -82,7 +80,7 @@ const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
           <span class="check-value mono">{{ pctText(card.utilization) }} {{ limitText }}</span>
         </div>
         <div class="track">
-          <div class="fill" :style="{ width: utilWidth }"></div>
+          <div class="fill" :style="{ transform: `scaleX(${utilScale})` }"></div>
           <i class="limit-mark" :style="{ left: `${UTILIZATION_LIMIT}%` }"></i>
         </div>
         <div class="check-note">Healthy below {{ UTILIZATION_LIMIT }}% of limit</div>
@@ -260,10 +258,14 @@ const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
 }
 
 .fill {
+  width: 100%;
   height: 100%;
   border-radius: 999px;
   background: var(--color-success);
-  transition: width var(--dur-reveal) var(--ease-standard);
+  transform-origin: left center;
+  transition:
+    transform var(--dur-reveal) var(--ease-standard),
+    background-color var(--dur-move) var(--ease-standard);
 }
 
 .check.bad .fill {
@@ -327,5 +329,12 @@ const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
   font-size: var(--text-xs);
   line-height: 1.5;
   color: var(--color-textDim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition-property: background-color !important;
+    transition-duration: 120ms !important;
+  }
 }
 </style>

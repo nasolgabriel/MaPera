@@ -19,7 +19,7 @@ const state = computed(() => {
   return 'normal';
 });
 
-const fillWidth = computed(() => `${Math.min(props.used ?? 0, 100)}%`);
+const fillScale = computed(() => Math.min(Math.max(props.used ?? 0, 0), 100) / 100);
 
 function pesoPlain(centavos: number): string {
   const opts =
@@ -40,7 +40,7 @@ function pesoPlain(centavos: number): string {
       <span class="numbers mono">{{ pesoPlain(spent) }} <span class="sep">/</span> {{ pesoPlain(cap) }}</span>
     </div>
     <div class="track">
-      <div :class="['fill', state]" :style="{ width: fillWidth }"></div>
+      <div :class="['fill', state]" :style="{ transform: `scaleX(${fillScale})` }"></div>
     </div>
     <div v-if="used !== null && state !== 'normal'" :class="['note', state]">
       <span class="mono">{{ Math.round(used) }}%</span> — {{ state === 'over' ? 'Over budget cap' : `Approaching ${WARN_AT}% cap` }}
@@ -96,10 +96,14 @@ function pesoPlain(centavos: number): string {
 }
 
 .fill {
+  width: 100%;
   height: 100%;
   border-radius: 999px;
   background: var(--color-primary);
-  transition: width 300ms var(--ease-standard);
+  transform-origin: left center;
+  transition:
+    transform 300ms var(--ease-standard),
+    background-color var(--dur-move) var(--ease-standard);
 }
 
 .fill.warn {
@@ -121,5 +125,12 @@ function pesoPlain(centavos: number): string {
 
 .note.over {
   color: var(--color-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition-property: background-color !important;
+    transition-duration: 120ms !important;
+  }
 }
 </style>

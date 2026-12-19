@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useReveal } from '../composables/useReveal';
 import type { DaySpend } from '../domain/calendar';
 
 const props = withDefaults(
@@ -16,12 +17,14 @@ const props = withDefaults(
 
 const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
+const revealed = useReveal(() => props.days.length > 0);
+
 const peak = computed(() => Math.max(...props.days.map((d) => d.spend), 1));
 
 const bars = computed(() =>
   props.days.map((d) => ({
     ...d,
-    height: d.spend === 0 ? 4 : Math.max(10, (d.spend / peak.value) * 100),
+    scale: d.spend === 0 ? 0.04 : Math.max(0.1, d.spend / peak.value),
     over: props.dayCap !== null && d.spend > props.dayCap,
     isToday: d.date === props.todayDate,
     weekday: WEEKDAYS[d.weekdayIndex] ?? '',
@@ -66,13 +69,17 @@ const dayLabel = computed(() => {
       <span :class="['change', 'mono', { down: (changePct ?? 0) < 0 }]">{{ changeLabel }}</span>
     </div>
 
-    <div class="bars">
-      <div v-for="b in bars" :key="b.date" class="col">
+    <div class="bars" :class="{ revealed }">
+      <div v-for="(b, i) in bars" :key="b.date" class="col">
         <span class="value mono" :class="{ over: b.over, today: b.isToday }">
           {{ b.spend === 0 ? '' : amount(b.spend) }}
         </span>
         <div class="bar-track">
-          <div class="bar" :class="{ over: b.over, today: b.isToday, zero: b.spend === 0 }" :style="{ height: `${b.height}%` }"></div>
+          <div
+            class="bar"
+            :class="{ over: b.over, today: b.isToday, zero: b.spend === 0 }"
+            :style="{ '--bar-scale': b.scale, '--stagger': `${i * 25}ms` }"
+          ></div>
         </div>
         <span class="weekday mono" :class="{ today: b.isToday }">{{ b.weekday }}</span>
       </div>
@@ -155,9 +162,18 @@ const dayLabel = computed(() => {
 
 .bar {
   width: 100%;
+  height: 100%;
   background: var(--color-chartMuted);
   border-radius: 6px 6px 3px 3px;
-  transition: height 300ms var(--ease-standard);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition:
+    transform var(--dur-reveal) var(--ease-standard) var(--stagger, 0ms),
+    background-color var(--dur-move) var(--ease-standard);
+}
+
+.bars.revealed .bar {
+  transform: scaleY(var(--bar-scale, 0));
 }
 
 .bar.zero {
@@ -205,7 +221,9 @@ const dayLabel = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .bar {
-    transition: none;
+    transition-property: background-color !important;
+    transition-duration: 120ms !important;
+    transition-delay: 0ms !important;
   }
 }
 </style>

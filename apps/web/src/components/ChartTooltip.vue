@@ -77,6 +77,7 @@ const caretPct = computed(() => Math.min(100, Math.max(0, props.xPct - leftPct.v
 @media (prefers-reduced-motion: reduce) {
   .tooltip {
     animation: none;
+    transition: none;
   }
 }
 </style>

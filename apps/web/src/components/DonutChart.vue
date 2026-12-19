@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Pure presentation: fractions/colors/labels come in as props (money math stays in domain/).
 import { computed } from 'vue';
+import { useReveal } from '../composables/useReveal';
 
 export interface DonutSlice {
   key: string;
@@ -19,6 +20,8 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{ select: [key: string] }>();
+
+const revealed = useReveal(() => true);
 
 // Wireframe A1 ring proportions: 150px outer / 104px inner ≈ 0.69.
 const R_OUTER = 50;
@@ -60,7 +63,7 @@ const arcs = computed(() => {
 </script>
 
 <template>
-  <div class="donut" :style="{ width: `${size}px`, height: `${size}px` }">
+  <div class="donut" :class="{ revealed }" :style="{ width: `${size}px`, height: `${size}px` }">
     <svg viewBox="0 0 100 100" role="img" aria-label="Spend by category">
       <circle cx="50" cy="50" :r="(R_OUTER + R_INNER) / 2" fill="none" :stroke="trackColor" :stroke-width="R_OUTER - R_INNER" />
       <path
@@ -85,6 +88,15 @@ const arcs = computed(() => {
 <style scoped>
 .donut {
   position: relative;
+  opacity: 0;
+  transform: scale(0.94);
+  transition:
+    opacity var(--dur-reveal) var(--ease-standard),
+    transform var(--dur-reveal) var(--ease-standard);
+}
+.donut.revealed {
+  opacity: 1;
+  transform: scale(1);
 }
 .donut svg {
   display: block;
@@ -93,10 +105,17 @@ const arcs = computed(() => {
 }
 .slice {
   cursor: pointer;
+  transform-origin: 50px 50px;
+  transition:
+    opacity var(--dur-press) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
 }
 .slice:hover,
 .slice:focus-visible {
   opacity: 0.85;
+}
+.slice:active {
+  transform: scale(0.98);
 }
 .slice:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -113,5 +132,20 @@ const arcs = computed(() => {
   gap: 1px;
   text-align: center;
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .donut {
+    transform: none !important;
+    transition-property: opacity !important;
+    transition-duration: 120ms !important;
+  }
+  .slice {
+    transition-property: opacity !important;
+    transition-duration: 120ms !important;
+  }
+  .slice:active {
+    transform: none !important;
+  }
 }
 </style>
