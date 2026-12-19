@@ -333,7 +333,7 @@ async function confirmRestore(): Promise<void> {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 12px 16px calc(108px + var(--safe-bottom));
+  padding: 12px 16px calc(128px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -565,8 +565,17 @@ async function confirmRestore(): Promise<void> {
   color: var(--color-success);
 }
 @media (prefers-reduced-motion: reduce) {
-  .knob {
+  .knob,
+  .primary,
+  .secondary,
+  .danger {
     transition: none;
+  }
+
+  .primary:active:not(:disabled),
+  .secondary:active:not(:disabled),
+  .danger:active:not(:disabled) {
+    transform: none;
   }
 }
 </style>

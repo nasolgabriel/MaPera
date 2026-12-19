@@ -422,4 +422,26 @@ onMounted(async () => {
   flex: none;
   color: var(--color-textDim);
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-indicator {
+    transition: none;
+  }
+
+  .slide-next-enter-from,
+  .slide-next-leave-to,
+  .slide-prev-enter-from,
+  .slide-prev-leave-to {
+    transform: none;
+  }
+
+  .slide-next-enter-active,
+  .slide-next-leave-active,
+  .slide-prev-enter-active,
+  .slide-prev-leave-active,
+  .tab {
+    transition-property: opacity, color;
+    transition-duration: 120ms;
+  }
+}
 </style>

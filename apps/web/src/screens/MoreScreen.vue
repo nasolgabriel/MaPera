@@ -170,7 +170,7 @@ async function exportCsv(): Promise<void> {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 14px 16px calc(108px + var(--safe-bottom));
+  padding: 14px 16px calc(128px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   gap: 18px;

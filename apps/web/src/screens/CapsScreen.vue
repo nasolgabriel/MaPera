@@ -8,6 +8,7 @@ import CategoryIcon from '../components/CategoryIcon.vue';
 const store = useLedgerStore();
 
 const editing = ref(false);
+const saving = ref(false);
 const validationError = ref<string | null>(null);
 const drafts = ref(new Map<string, string>());
 
@@ -57,6 +58,7 @@ function startEditing(): void {
 }
 
 async function saveEdits(): Promise<void> {
+  if (saving.value) return;
   validationError.value = null;
   const parsed = new Map<string, number>();
   for (const c of expenseCategories.value) {
@@ -68,12 +70,17 @@ async function saveEdits(): Promise<void> {
     }
     parsed.set(c.id, centavos);
   }
-  for (const c of expenseCategories.value) {
-    const centavos = parsed.get(c.id) ?? 0;
-    const current = store.capsByCategory.get(c.id) ?? 0;
-    if (centavos !== current) await store.setCap(c.id, centavos);
+  saving.value = true;
+  try {
+    for (const c of expenseCategories.value) {
+      const centavos = parsed.get(c.id) ?? 0;
+      const current = store.capsByCategory.get(c.id) ?? 0;
+      if (centavos !== current) await store.setCap(c.id, centavos);
+    }
+    editing.value = false;
+  } finally {
+    saving.value = false;
   }
-  editing.value = false;
 }
 
 function setDraft(id: string, e: Event): void {
@@ -94,13 +101,14 @@ onMounted(async () => {
     </header>
 
     <!-- Division 1: Daily Allowance Hero -->
-    <section v-if="store.safeSpendToday !== null" class="safe-card">
+    <section v-if="store.capTotal > 0 && store.safeSpendToday !== null" class="safe-card">
       <div class="safe-copy">
         <span class="safe-label">Safe to spend today</span>
         <span class="safe-days">{{ store.daysLeft }} {{ store.daysLeft === 1 ? 'day' : 'days' }} remaining in {{ monthLabel }}</span>
       </div>
       <span class="safe-value amount">{{ pesoWhole(store.safeSpendToday) }}/day</span>
     </section>
+    <p v-else-if="store.capTotal === 0" class="safe-hint">Set caps below to see your daily safe spend</p>
 
     <!-- Division 2: Category Limits -->
     <section class="ui-group">
@@ -149,8 +157,8 @@ onMounted(async () => {
 
     <button v-if="!editing" type="button" class="edit-btn" @click="startEditing">Edit caps</button>
     <div v-else class="edit-actions">
-      <button type="button" class="cancel-btn" @click="editing = false; validationError = null">Cancel</button>
-      <button type="button" class="save-btn" @click="saveEdits">Save caps</button>
+      <button type="button" class="cancel-btn" :disabled="saving" @click="editing = false; validationError = null">Cancel</button>
+      <button type="button" class="save-btn" :disabled="saving" @click="saveEdits">{{ saving ? '…' : 'Save caps' }}</button>
     </div>
   </main>
 </template>
@@ -204,6 +212,16 @@ onMounted(async () => {
   font-weight: 800;
   color: #FFC93E;
   flex: none;
+}
+
+.safe-hint {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-subtle);
+  font-size: var(--text-sm);
+  color: var(--color-textDim);
+  text-align: center;
 }
 
 .bar-row {
@@ -301,8 +319,18 @@ onMounted(async () => {
 }
 
 .edit-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   gap: 10px;
+  padding: 8px 0 4px;
+  background: var(--surface-canvas);
+  z-index: 10;
+}
+
+.cancel-btn:disabled,
+.save-btn:disabled {
+  opacity: 0.45;
 }
 
 .cancel-btn {

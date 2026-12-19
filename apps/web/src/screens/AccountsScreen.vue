@@ -9,6 +9,7 @@ import type { Account } from '../db/repositories/types';
 const store = useLedgerStore();
 
 const editing = ref<Account | 'new' | null>(null);
+const saving = ref(false);
 
 const TYPE_LABEL: Record<Account['type'], string> = {
   cash: 'Cash',
@@ -43,8 +44,14 @@ function initials(name: string): string {
 }
 
 async function onSave(account: Account): Promise<void> {
-  await store.saveAccount(account);
-  editing.value = null;
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await store.saveAccount(account);
+    editing.value = null;
+  } finally {
+    saving.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -96,12 +103,16 @@ onMounted(async () => {
 
     <button type="button" class="new-btn" @click="editing = 'new'">New account</button>
 
-    <AccountEditorSheet
-      v-if="editing !== null"
-      :account="editing === 'new' ? null : editing"
-      @save="onSave"
-      @close="editing = null"
-    />
+    <Transition name="sheet">
+      <AccountEditorSheet
+        v-if="editing !== null"
+        :key="editing === 'new' ? 'new' : editing.id"
+        :account="editing === 'new' ? null : editing"
+        :busy="saving"
+        @save="onSave"
+        @close="editing = null"
+      />
+    </Transition>
   </main>
 </template>
 

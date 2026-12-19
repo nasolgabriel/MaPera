@@ -58,12 +58,11 @@ function shiftMonth(delta: number): void {
   void store.setMonth(next);
 }
 
-const totalSpent = computed(() => store.spendSlices.reduce((sum, s) => sum + s.amount, 0));
+const totalSpent = computed(() => store.budgetDonut.totalSpent);
 
-const spentPctLabel = computed(() => {
-  if (store.capTotal <= 0) return null;
-  return `${Math.round((totalSpent.value / store.capTotal) * 100)}%`;
-});
+const spentPctLabel = computed(() =>
+  store.budgetDonut.spentPct === null ? null : `${store.budgetDonut.spentPct}%`,
+);
 
 function sliceColor(categoryId: string | null, index: number): string {
   return categoryId === null
@@ -75,19 +74,17 @@ function sliceName(categoryId: string | null): string {
   return categoryId === null ? 'Uncategorized' : categoryName.value.get(categoryId) ?? '?';
 }
 
-const donutSlices = computed<DonutSlice[]>(() => {
-  const total = Math.max(store.capTotal, totalSpent.value);
-  if (total === 0) return [];
-  return store.spendSlices.map((s, i) => ({
+const donutSlices = computed<DonutSlice[]>(() =>
+  store.budgetDonut.slices.map((s, i) => ({
     key: s.category_id ?? UNCAT_KEY,
-    fraction: s.amount / total,
+    fraction: s.fraction,
     color: sliceColor(s.category_id, i),
     label: `${sliceName(s.category_id)} ${pesoWhole(s.amount)}`,
-  }));
-});
+  })),
+);
 
 const legend = computed(() =>
-  store.spendSlices.map((s, i) => ({
+  store.budgetDonut.slices.map((s, i) => ({
     key: s.category_id ?? UNCAT_KEY,
     id: s.category_id,
     name: sliceName(s.category_id),
@@ -162,7 +159,18 @@ function shortDate(iso: string): string {
 
 // ── Dues sheet ──
 const duesOpen = ref(false);
+const loggingDueId = ref<string | null>(null);
 const duesPaidCount = computed(() => store.duesRows.filter((r) => r.paid).length);
+
+async function onLogDue(id: string): Promise<void> {
+  if (loggingDueId.value !== null) return;
+  loggingDueId.value = id;
+  try {
+    await store.logDue(id);
+  } finally {
+    loggingDueId.value = null;
+  }
+}
 
 // ── Month calendar banner ──
 const bannerOpen = ref(false);
@@ -221,7 +229,7 @@ const filterLabel = computed(() => {
 
 const visibleTxns = computed<Transaction[]>(() => {
   const f = filter.value;
-  if (f === null) return store.recent;
+  if (f === null) return store.monthRecent;
   if (f.kind === 'day') return store.transactions.filter((t) => t.date === f.date);
   return store.transactions.filter(
     (t) => t.kind === 'expense' && t.category_id === f.id && t.date.slice(0, 7) === store.month,
@@ -367,15 +375,17 @@ onBeforeUnmount(() => {
         <button class="month-arrow" type="button" aria-label="Next month" @click="shiftMonth(1)">›</button>
       </div>
 
-      <MonthBanner
-        v-if="bannerOpen"
-        :cells="store.monthCells"
-        :due-dates="store.dueDates"
-        :selected-date="selectedDay"
-        @select="onDaySelect"
-        @whole-month="onWholeMonth"
-        @dismiss="bannerOpen = false"
-      />
+      <Transition name="banner">
+        <MonthBanner
+          v-if="bannerOpen"
+          :cells="store.monthCells"
+          :due-dates="store.dueDates"
+          :selected-date="selectedDay"
+          @select="onDaySelect"
+          @whole-month="onWholeMonth"
+          @dismiss="bannerOpen = false"
+        />
+      </Transition>
 
       <button type="button" class="caps-pill" aria-label="Edit budget caps" @click="router.push('/caps')">
         <CategoryIcon name="sliders" :size="15" :stroke-width="2" />
@@ -482,10 +492,10 @@ onBeforeUnmount(() => {
       <div class="ui-group-head">
         <template v-if="filter === null">
           <h2 class="ui-group-title">Activity</h2>
-          <span class="ui-group-meta">latest recent entries</span>
+          <span class="ui-group-meta">this month</span>
         </template>
         <template v-else>
-          <h2 class="ui-group-title">{{ filterLabel }} · {{ monthLabel }}</h2>
+          <h2 class="ui-group-title">{{ filter.kind === 'day' ? filterLabel : `${filterLabel} · ${monthLabel}` }}</h2>
           <button type="button" class="ui-group-action" aria-label="Clear filter" @click="filter = null">
             <span>Clear</span>
             <span aria-hidden="true">✕</span>
@@ -542,21 +552,24 @@ onBeforeUnmount(() => {
         :average="store.weekAverage"
         :change-pct="store.weekChange"
         :day-cap="store.dayCap"
-        :today-date="store.weekDays[store.weekDays.length - 1]?.date ?? ''"
+        :today-date="store.today"
         :expanded="true"
       />
     </section>
 
-    <DuesSheet
-      v-if="duesOpen"
-      :rows="store.duesRows"
-      :total="store.duesTotal"
-      :still-due="store.duesStillDue"
-      :month="store.month"
-      :next-month="store.duesNextMonth"
-      @log-due="store.logDue"
-      @close="duesOpen = false"
-    />
+    <Transition name="sheet">
+      <DuesSheet
+        v-if="duesOpen"
+        :rows="store.duesRows"
+        :total="store.duesTotal"
+        :still-due="store.duesStillDue"
+        :month="store.month"
+        :next-month="store.duesNextMonth"
+        :busy-id="loggingDueId"
+        @log-due="onLogDue"
+        @close="duesOpen = false"
+      />
+    </Transition>
 
     <div v-if="undoTxn !== null" class="undo-toast" role="status" aria-live="polite">
       <span class="undo-label">Deleted {{ rowTitle(undoTxn) }}</span>
@@ -569,7 +582,7 @@ onBeforeUnmount(() => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 10px 16px calc(108px + var(--safe-bottom));
+  padding: 10px 16px calc(128px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -611,6 +624,14 @@ onBeforeUnmount(() => {
   font-size: 18px;
   font-weight: 700;
   color: var(--color-textDim);
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard),
+    color var(--dur-press) var(--ease-standard);
+}
+
+.month-arrow:active {
+  transform: scale(0.95);
 }
 
 .month-chip {
@@ -621,6 +642,14 @@ onBeforeUnmount(() => {
   padding: 0 10px;
   border-radius: var(--radius-pill);
   color: var(--color-primary);
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard),
+    color var(--dur-press) var(--ease-standard);
+}
+
+.month-chip:active {
+  transform: scale(0.95);
 }
 
 .month-chip.open {
@@ -650,6 +679,14 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   box-shadow: var(--shadow-card);
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard),
+    color var(--dur-press) var(--ease-standard);
+}
+
+.caps-pill:active {
+  transform: scale(0.95);
 }
 
 :root[data-theme='dark'] .caps-pill {
@@ -755,6 +792,14 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard),
+    color var(--dur-press) var(--ease-standard);
+}
+
+.legend-pill:active {
+  transform: scale(0.95);
 }
 
 .legend-pill.active {
@@ -1017,6 +1062,22 @@ onBeforeUnmount(() => {
   .txn-row,
   .acct-chip.card {
     transition: none;
+  }
+
+  .month-arrow,
+  .month-chip,
+  .caps-pill,
+  .legend-pill {
+    transition-property: background-color, color !important;
+    transition-duration: 120ms !important;
+  }
+
+  .month-arrow:active,
+  .month-chip:active,
+  .caps-pill:active,
+  .legend-pill:active,
+  .acct-chip.card:active {
+    transform: none !important;
   }
 }
 </style>

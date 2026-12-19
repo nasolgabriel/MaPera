@@ -100,21 +100,36 @@ const addingTo = ref<Goal | null>(null);
 const editing = ref<Goal | null>(null);
 const creating = ref(false);
 const valuing = ref<Account | null>(null);
+const addingGoal = ref(false);
+const goalBusy = ref(false);
+const valuingBusy = ref(false);
 
 function openValue(account: Account): void {
   valuing.value = account;
 }
 async function onValueConfirm(value: number): Promise<void> {
-  if (valuing.value) await store.logInvestmentValue(valuing.value.id, value);
-  valuing.value = null;
+  if (!valuing.value || valuingBusy.value) return;
+  valuingBusy.value = true;
+  try {
+    await store.logInvestmentValue(valuing.value.id, value);
+    valuing.value = null;
+  } finally {
+    valuingBusy.value = false;
+  }
 }
 
 function openAdd(goal: Goal): void {
   addingTo.value = goal;
 }
 async function onAddConfirm(sourceId: string, amount: number): Promise<void> {
-  if (addingTo.value) await store.addToGoal(addingTo.value.id, sourceId, amount);
-  addingTo.value = null;
+  if (!addingTo.value || addingGoal.value) return;
+  addingGoal.value = true;
+  try {
+    await store.addToGoal(addingTo.value.id, sourceId, amount);
+    addingTo.value = null;
+  } finally {
+    addingGoal.value = false;
+  }
 }
 function openEdit(goal: Goal): void {
   editing.value = goal;
@@ -123,13 +138,25 @@ function openCreate(): void {
   creating.value = true;
 }
 async function onGoalSave(goal: Goal): Promise<void> {
-  await store.saveGoal(goal);
-  editing.value = null;
-  creating.value = false;
+  if (goalBusy.value) return;
+  goalBusy.value = true;
+  try {
+    await store.saveGoal(goal);
+    editing.value = null;
+    creating.value = false;
+  } finally {
+    goalBusy.value = false;
+  }
 }
 async function onGoalRemove(id: string): Promise<void> {
-  await store.deleteGoal(id);
-  editing.value = null;
+  if (goalBusy.value) return;
+  goalBusy.value = true;
+  try {
+    await store.deleteGoal(id);
+    editing.value = null;
+  } finally {
+    goalBusy.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -238,26 +265,38 @@ onMounted(async () => {
       </ul>
     </section>
 
-    <AddToGoalSheet
-      v-if="addingTo"
-      :goal="addingTo"
-      @confirm="onAddConfirm"
-      @close="addingTo = null"
-    />
-    <GoalEditorSheet
-      v-if="editing || creating"
-      :goal="editing"
-      @save="onGoalSave"
-      @remove="onGoalRemove"
-      @close="editing = null; creating = false"
-    />
-    <InvestmentValueSheet
-      v-if="valuing"
-      :account="valuing"
-      :current="investByAccount.get(valuing.id)?.marketValue ?? null"
-      @confirm="onValueConfirm"
-      @close="valuing = null"
-    />
+    <Transition name="sheet">
+      <AddToGoalSheet
+        v-if="addingTo"
+        :key="addingTo.id"
+        :goal="addingTo"
+        :busy="addingGoal"
+        @confirm="onAddConfirm"
+        @close="addingTo = null"
+      />
+    </Transition>
+    <Transition name="sheet">
+      <GoalEditorSheet
+        v-if="editing || creating"
+        :key="editing ? editing.id : 'new'"
+        :goal="editing"
+        :busy="goalBusy"
+        @save="onGoalSave"
+        @remove="onGoalRemove"
+        @close="editing = null; creating = false"
+      />
+    </Transition>
+    <Transition name="sheet">
+      <InvestmentValueSheet
+        v-if="valuing"
+        :key="valuing.id"
+        :account="valuing"
+        :current="investByAccount.get(valuing.id)?.marketValue ?? null"
+        :busy="valuingBusy"
+        @confirm="onValueConfirm"
+        @close="valuing = null"
+      />
+    </Transition>
   </main>
 </template>
 

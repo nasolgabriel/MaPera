@@ -10,6 +10,7 @@ import type { SavedItem } from '../db/repositories/types';
 const store = useLedgerStore();
 
 const editing = ref<SavedItem | 'new' | null>(null);
+const saving = ref(false);
 
 const categoryMap = computed(() => new Map(store.categories.map((c) => [c.id, c])));
 
@@ -32,13 +33,25 @@ function peso(centavos: number): string {
 }
 
 async function onSave(item: SavedItem): Promise<void> {
-  await store.saveSavedItem(item);
-  editing.value = null;
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await store.saveSavedItem(item);
+    editing.value = null;
+  } finally {
+    saving.value = false;
+  }
 }
 
 async function onRemove(id: string): Promise<void> {
-  await store.deleteSavedItem(id);
-  editing.value = null;
+  if (saving.value) return;
+  saving.value = true;
+  try {
+    await store.deleteSavedItem(id);
+    editing.value = null;
+  } finally {
+    saving.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -96,13 +109,17 @@ onMounted(async () => {
 
     <button type="button" class="new-btn" @click="editing = 'new'">New item</button>
 
-    <SavedItemSheet
-      v-if="editing !== null"
-      :item="editing === 'new' ? null : editing"
-      @save="onSave"
-      @remove="onRemove"
-      @close="editing = null"
-    />
+    <Transition name="sheet">
+      <SavedItemSheet
+        v-if="editing !== null"
+        :key="editing === 'new' ? 'new' : editing.id"
+        :item="editing === 'new' ? null : editing"
+        :busy="saving"
+        @save="onSave"
+        @remove="onRemove"
+        @close="editing = null"
+      />
+    </Transition>
   </main>
 </template>
 

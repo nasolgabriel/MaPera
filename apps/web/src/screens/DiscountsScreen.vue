@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
+import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
 import { isSavingsAccount } from '../domain/stats';
 import { applyDiscount, findRule, ratePercent } from '../domain/discounts';
 import type { DiscountRole, FareMode } from '../domain/discounts';
@@ -24,13 +25,59 @@ const mode = ref<FareMode>('jeepney');
 const baseText = ref('');
 const accountId = ref<string | null>(null);
 const categoryId = ref<string | null>(null);
+const activePicker = ref<'account' | 'category' | null>(null);
 const logging = ref(false);
 const logged = ref(false);
 
 const payAccounts = computed(() => store.accounts.filter((a) => !a.archived && !isSavingsAccount(a)));
 const expenseCategories = computed(() => store.categories.filter((c) => c.kind === 'expense'));
 
+const accountOptions = computed<SelectOption[]>(() =>
+  payAccounts.value.map((a) => ({
+    value: a.id,
+    label: a.name,
+    color: a.essence_color,
+  })),
+);
+
+const categoryOptions = computed<SelectOption[]>(() => [
+  { value: '', label: 'Uncategorized' },
+  ...expenseCategories.value.map((c) => ({
+    value: c.id,
+    label: c.name,
+  })),
+]);
+
+const accountValue = computed({
+  get: () => accountId.value ?? '',
+  set: (v: string) => {
+    accountId.value = v || null;
+  },
+});
+
+const categoryValue = computed({
+  get: () => categoryId.value ?? '',
+  set: (v: string) => {
+    categoryId.value = v === '' ? null : v;
+  },
+});
+
+const accountLabel = computed(
+  () => store.accounts.find((a) => a.id === accountId.value)?.name ?? 'Select account',
+);
+
+const categoryLabel = computed(() => {
+  if (categoryId.value === null) return 'Uncategorized';
+  return store.categories.find((c) => c.id === categoryId.value)?.name ?? 'Uncategorized';
+});
+
 const rule = computed(() => findRule(store.discountRules, role.value, mode.value));
+
+const baseError = computed(() => {
+  const trimmed = baseText.value.trim().replace(/,/g, '');
+  if (trimmed === '') return null;
+  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid fare amount.';
+});
 
 const baseCentavos = computed(() => {
   const trimmed = baseText.value.trim().replace(/,/g, '');
@@ -51,8 +98,14 @@ const canLog = computed(() => result.value !== null && accountId.value !== null 
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
-function pesoWhole(centavos: number): string {
-  return `₱ ${Math.round(centavos / 100).toLocaleString('en-PH')}`;
+function pesoExactOrWhole(centavos: number): string {
+  const sign = centavos < 0 ? '−' : '';
+  const abs = Math.abs(centavos);
+  const opts =
+    abs % 100 === 0
+      ? { maximumFractionDigits: 0 }
+      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
 }
 
 function pickRole(next: DiscountRole): void {
@@ -151,6 +204,7 @@ onMounted(async () => {
             aria-label="Base fare"
           />
         </label>
+        <p v-if="baseError" class="error" role="alert">{{ baseError }}</p>
 
         <div v-if="result" class="result">
           <span class="rule-line">{{ ruleLine }}</span>
@@ -167,19 +221,56 @@ onMounted(async () => {
         <h2 class="ui-group-title">Log Details</h2>
       </div>
       <div class="ui-card-flush ui-divider-list">
-        <label class="detail-row">
+        <div class="detail-row">
           <span class="chip-label">Pay from</span>
-          <select v-model="accountId" aria-label="Account" class="detail-select">
-            <option v-for="a in payAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-          </select>
-        </label>
-        <label class="detail-row">
+          <button
+            type="button"
+            class="detail-select picker-btn"
+            aria-label="Account"
+            @click="activePicker = 'account'"
+          >
+            <span class="picker-text">{{ accountLabel }}</span>
+            <svg
+              class="picker-chevron"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+        <div class="detail-row">
           <span class="chip-label">Category</span>
-          <select v-model="categoryId" aria-label="Category" class="detail-select">
-            <option :value="null">Uncategorized</option>
-            <option v-for="c in expenseCategories" :key="c.id" :value="c.id">{{ c.name }}</option>
-          </select>
-        </label>
+          <button
+            type="button"
+            class="detail-select picker-btn"
+            aria-label="Category"
+            @click="activePicker = 'category'"
+          >
+            <span class="picker-text">{{ categoryLabel }}</span>
+            <svg
+              class="picker-chevron"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
       </div>
     </section>
 
@@ -189,9 +280,27 @@ onMounted(async () => {
     <p v-if="logged" class="logged" role="status">Logged to transactions.</p>
 
     <div class="yearly-card ui-card">
-      <p class="yearly">saved {{ pesoWhole(store.discountSavedThisYear) }} with discounts this year</p>
+      <p class="yearly">saved {{ pesoExactOrWhole(store.discountSavedThisYear) }} with discounts this year</p>
       <p class="footnote">Fare discount rules v{{ store.discountRulesVersion }} · Philippines standard rates</p>
     </div>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="activePicker === 'account'"
+        v-model="accountValue"
+        :options="accountOptions"
+        title="Pay from"
+        empty-message="No regular accounts available."
+        @close="activePicker = null"
+      />
+      <SelectSheet
+        v-else-if="activePicker === 'category'"
+        v-model="categoryValue"
+        :options="categoryOptions"
+        title="Category"
+        @close="activePicker = null"
+      />
+    </Transition>
   </main>
 </template>
 
@@ -199,7 +308,7 @@ onMounted(async () => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  padding: 12px 16px calc(108px + var(--safe-bottom));
+  padding: 12px 16px calc(128px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -350,6 +459,35 @@ onMounted(async () => {
   font-size: var(--text-base);
   font-weight: 700;
   text-align: right;
+}
+
+.picker-btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.picker-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.picker-chevron {
+  flex: none;
+  color: var(--color-textDim);
+}
+
+.error {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--color-danger);
 }
 
 .detail-select:focus {

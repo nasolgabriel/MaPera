@@ -56,10 +56,17 @@ function milestoneMeta(row: MilestoneRow): string {
 }
 
 const sweeping = ref(false);
+const sweepBusy = ref(false);
 
 async function onSweep(sourceId: string, destinationId: string): Promise<void> {
-  await store.sweepUnderBudget(sourceId, destinationId);
-  sweeping.value = false;
+  if (sweepBusy.value) return;
+  sweepBusy.value = true;
+  try {
+    await store.sweepUnderBudget(sourceId, destinationId);
+    sweeping.value = false;
+  } finally {
+    sweepBusy.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -148,12 +155,15 @@ onMounted(async () => {
       </div>
     </section>
 
-    <SweepSheet
-      v-if="sweeping && store.underBudgetSweep"
-      :offer="store.underBudgetSweep"
-      @confirm="onSweep"
-      @close="sweeping = false"
-    />
+    <Transition name="sheet">
+      <SweepSheet
+        v-if="sweeping && store.underBudgetSweep"
+        :offer="store.underBudgetSweep"
+        :busy="sweepBusy"
+        @confirm="onSweep"
+        @close="sweeping = false"
+      />
+    </Transition>
   </main>
 </template>
 
@@ -362,5 +372,12 @@ onMounted(async () => {
   font-size: var(--text-sm);
   font-weight: 700;
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bars .bar {
+    transform: scaleY(1);
+    transition: none;
+  }
 }
 </style>
