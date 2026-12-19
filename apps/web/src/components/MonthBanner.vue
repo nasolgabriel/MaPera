@@ -89,19 +89,7 @@ function cellLabel(cell: MonthDayCell): string {
   border: 1px solid var(--color-elevatedBorder);
   padding: 14px;
   box-shadow: var(--shadow-float);
-  animation: banner-drop 260ms var(--ease-spring);
   transform-origin: top center;
-}
-
-@keyframes banner-drop {
-  from {
-    opacity: 0;
-    transform: translateY(-8px) scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .weekdays,
@@ -263,11 +251,5 @@ function cellLabel(cell: MonthDayCell): string {
 .action.show:disabled {
   opacity: 0.45;
   cursor: default;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .banner {
-    animation: none;
-  }
 }
 </style>

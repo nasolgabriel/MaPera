@@ -24,6 +24,7 @@
   --divider-subtle: #E8EDF4;
   --shadow-card: 0 2px 10px rgba(22, 33, 58, 0.04);
   --shadow-float: 0 12px 32px rgba(16, 23, 37, 0.18);
+  --key-border: 1px solid transparent;
   --hero-bg: #152039;
   --hero-border: none;
   --hero-subtle-bg: #152039;
@@ -47,11 +48,14 @@
   --radius-pill: 999px;
 
   /* Motion (§5) */
-  --ease-spring: cubic-bezier(0.41, -0.86, 0.76, 1.89);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out-fast: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-pop: cubic-bezier(0.41, -2, 0.76, 2);
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-press: 90ms;
   --dur-move: 140ms;
+  --dur-exit: 180ms;
   --dur-open: 280ms;
   --dur-reveal: 420ms;
 }
@@ -68,6 +72,7 @@
   --divider-subtle: #24324E;
   --shadow-card: 0 2px 12px rgba(0, 0, 0, 0.22);
   --shadow-float: 0 14px 36px rgba(0, 0, 0, 0.45);
+  --key-border: 1px solid var(--color-border);
   --hero-bg: var(--surface-card);
   --hero-border: 1px solid var(--color-border);
   --hero-subtle-bg: var(--surface-subtle);
@@ -83,7 +88,7 @@
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -109,6 +114,18 @@ body,
 #app {
   padding-top: var(--safe-top);
   padding-bottom: var(--safe-bottom);
+}
+
+#app::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--safe-top);
+  background: var(--surface-canvas);
+  z-index: 40;
+  pointer-events: none;
 }
 
 body {
@@ -214,6 +231,14 @@ button {
   color: var(--color-primary);
   background: var(--surface-card);
   box-shadow: var(--shadow-card);
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard),
+    color var(--dur-press) var(--ease-standard);
+}
+
+.ui-group-action:active {
+  transform: scale(0.97);
 }
 
 .ui-card {
@@ -281,7 +306,7 @@ button {
   align-items: flex-end;
   justify-content: center;
   z-index: 60;
-  animation: sheet-fade 160ms var(--ease-standard);
+  overscroll-behavior: contain;
 }
 
 .sheet-panel {
@@ -289,6 +314,7 @@ button {
   max-width: 480px;
   max-height: calc(100dvh - var(--safe-top) - 20px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 24px 24px 0 0;
   background: var(--surface-card);
   padding: 12px 18px calc(20px + var(--safe-bottom));
@@ -296,7 +322,6 @@ button {
   flex-direction: column;
   gap: 14px;
   box-shadow: var(--shadow-float);
-  animation: sheet-up 240ms var(--ease-standard);
 }
 
 .sheet-panel::before {
@@ -313,27 +338,202 @@ button {
   border-top: 1px solid var(--color-elevatedBorder);
 }
 
-@keyframes sheet-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.sheet-enter-active {
+  transition: opacity var(--dur-open) var(--ease-out-expo);
 }
 
-@keyframes sheet-up {
-  from {
-    transform: translateY(24px);
-  }
-  to {
-    transform: translateY(0);
-  }
+.sheet-leave-active {
+  transition: opacity 200ms var(--ease-in-out-fast);
+}
+
+.sheet-enter-active .sheet-panel {
+  transition: transform var(--dur-open) var(--ease-out-expo);
+}
+
+.sheet-leave-active .sheet-panel {
+  transition: transform 200ms var(--ease-in-out-fast);
+}
+
+.sheet-enter-from,
+.sheet-leave-to {
+  opacity: 0;
+}
+
+.sheet-enter-from .sheet-panel,
+.sheet-leave-to .sheet-panel {
+  transform: translateY(100%);
+}
+
+/* Month banner */
+.banner-enter-active {
+  transition:
+    opacity 220ms var(--ease-out-expo),
+    transform 220ms var(--ease-out-expo);
+}
+
+.banner-leave-active {
+  transition:
+    opacity 150ms var(--ease-in-out-fast),
+    transform 150ms var(--ease-in-out-fast);
+}
+
+.banner-enter-from,
+.banner-leave-to {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.97);
+}
+
+/* Route & lock transitions */
+.route-sheet-up-enter-active {
+  transition:
+    transform 260ms var(--ease-out-expo),
+    opacity 220ms var(--ease-out-expo);
+}
+
+.route-sheet-up-leave-active {
+  transition: opacity 150ms var(--ease-in-out-fast);
+}
+
+.route-sheet-up-enter-from {
+  opacity: 0;
+  transform: translateY(36px);
+}
+
+.route-sheet-up-leave-to {
+  opacity: 0;
+}
+
+.route-sheet-down-enter-active {
+  transition: opacity 180ms var(--ease-out-expo);
+}
+
+.route-sheet-down-leave-active {
+  transition:
+    transform 190ms var(--ease-in-out-fast),
+    opacity 190ms var(--ease-in-out-fast);
+}
+
+.route-sheet-down-enter-from {
+  opacity: 0;
+}
+
+.route-sheet-down-leave-to {
+  opacity: 0;
+  transform: translateY(36px);
+}
+
+.route-push-enter-active {
+  transition:
+    transform 220ms var(--ease-out-expo),
+    opacity 200ms var(--ease-out-expo);
+}
+
+.route-push-leave-active {
+  transition:
+    transform 150ms var(--ease-in-out-fast),
+    opacity 150ms var(--ease-in-out-fast);
+}
+
+.route-push-enter-from {
+  opacity: 0;
+  transform: translateX(14px);
+}
+
+.route-push-leave-to {
+  opacity: 0;
+  transform: translateX(-14px);
+}
+
+.route-pop-enter-active {
+  transition:
+    transform 220ms var(--ease-out-expo),
+    opacity 200ms var(--ease-out-expo);
+}
+
+.route-pop-leave-active {
+  transition:
+    transform 150ms var(--ease-in-out-fast),
+    opacity 150ms var(--ease-in-out-fast);
+}
+
+.route-pop-enter-from {
+  opacity: 0;
+  transform: translateX(-14px);
+}
+
+.route-pop-leave-to {
+  opacity: 0;
+  transform: translateX(14px);
+}
+
+.route-fade-enter-active {
+  transition:
+    opacity 150ms var(--ease-out-expo),
+    transform 150ms var(--ease-out-expo);
+}
+
+.route-fade-leave-active {
+  transition: opacity 120ms var(--ease-in-out-fast);
+}
+
+.route-fade-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.route-fade-leave-to {
+  opacity: 0;
+}
+
+.lock-fade-enter-active {
+  transition: opacity 220ms var(--ease-out-expo);
+}
+
+.lock-fade-leave-active {
+  transition: opacity 180ms var(--ease-in-out-fast);
+}
+
+.lock-fade-enter-from,
+.lock-fade-leave-to {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sheet-enter-from .sheet-panel,
+  .sheet-leave-to .sheet-panel,
+  .banner-enter-from,
+  .banner-leave-to,
+  .route-sheet-up-enter-from,
+  .route-sheet-down-leave-to,
+  .route-push-enter-from,
+  .route-push-leave-to,
+  .route-pop-enter-from,
+  .route-pop-leave-to,
+  .route-fade-enter-from,
+  .ui-group-action:active {
+    transform: none !important;
+  }
+
   .sheet-backdrop,
-  .sheet-panel {
-    animation: none;
+  .sheet-enter-active,
+  .sheet-leave-active,
+  .banner,
+  .banner-enter-active,
+  .banner-leave-active,
+  .route-sheet-up-enter-active,
+  .route-sheet-up-leave-active,
+  .route-sheet-down-enter-active,
+  .route-sheet-down-leave-active,
+  .route-push-enter-active,
+  .route-push-leave-active,
+  .route-pop-enter-active,
+  .route-pop-leave-active,
+  .route-fade-enter-active,
+  .route-fade-leave-active,
+  .lock-fade-enter-active,
+  .lock-fade-leave-active,
+  .ui-group-action {
+    transition-property: opacity, background-color, color, border-color !important;
+    transition-duration: 120ms !important;
   }
 }

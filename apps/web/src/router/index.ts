@@ -3,6 +3,9 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 // Hash history: safe inside Capacitor's WebView (no server-side routing).
 export const router = createRouter({
   history: createWebHashHistory(),
+  scrollBehavior() {
+    return { top: 0, left: 0 };
+  },
   routes: [
     { path: '/', name: 'budget', component: () => import('../screens/BudgetScreen.vue') },
     { path: '/savings', name: 'savings', component: () => import('../screens/SavingsScreen.vue') },
