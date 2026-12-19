@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
-import { sheetOpen } from '../composables/useSheetGuard';
+import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
 import CategoryIcon from './CategoryIcon.vue';
 
 const HOLD_MS = 350;
@@ -40,9 +40,35 @@ const router = useRouter();
 const route = useRoute();
 const store = useLedgerStore();
 
+const NON_TEXT_INPUT_TYPES = new Set([
+  'button',
+  'checkbox',
+  'radio',
+  'range',
+  'file',
+  'submit',
+  'reset',
+  'hidden',
+]);
+
+function isTextInput(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target instanceof HTMLTextAreaElement) return !target.disabled && !target.readOnly;
+  if (target instanceof HTMLInputElement) {
+    if (target.disabled || target.readOnly) return false;
+    return !NON_TEXT_INPUT_TYPES.has(target.type.toLowerCase());
+  }
+  return target.isContentEditable;
+}
+
+const inputFocused = ref(false);
+const viewportShrunk = ref(false);
+const keyboardOpen = computed(() => inputFocused.value || viewportShrunk.value);
+
 const visible = computed(
   () =>
     !sheetOpen.value &&
+    !keyboardOpen.value &&
     [
       'budget',
       'savings',
@@ -63,7 +89,11 @@ const open = ref(false);
 const highlighted = ref<string | null>(null);
 const pressing = ref(false);
 let holdTimer: number | undefined;
+let blurTimer: number | undefined;
 let bloomedThisPress = false;
+let unregisterHubDismiss: (() => void) | null = null;
+let baseViewportHeight = 0;
+let lastViewportWidth = 0;
 
 function isCurrent(routeName: string): boolean {
   return String(route.name) === routeName;
@@ -86,12 +116,18 @@ function close(): void {
 }
 
 function onPointerDown(e: PointerEvent): void {
+  if (!visible.value) return;
+  window.clearTimeout(holdTimer);
+  holdTimer = undefined;
   pressing.value = true;
   bloomedThisPress = false;
   (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   holdTimer = window.setTimeout(() => {
+    holdTimer = undefined;
+    if (!visible.value) return;
     open.value = !open.value;
     bloomedThisPress = true;
+    if (open.value) navigator.vibrate?.(12);
   }, HOLD_MS);
 }
 
@@ -102,6 +138,7 @@ function onPointerMove(e: PointerEvent): void {
 
 function onPointerUp(e: PointerEvent): void {
   window.clearTimeout(holdTimer);
+  holdTimer = undefined;
   if (!pressing.value) return;
   pressing.value = false;
   if (bloomedThisPress) {
@@ -117,7 +154,10 @@ function onPointerUp(e: PointerEvent): void {
 
 function onPointerCancel(): void {
   window.clearTimeout(holdTimer);
+  holdTimer = undefined;
   pressing.value = false;
+  bloomedThisPress = false;
+  highlighted.value = null;
 }
 
 /** Keyboard activation (Enter/Space) arrives as a click with detail 0. */
@@ -131,24 +171,81 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape' && open.value) close();
 }
 
+function onFocusIn(e: FocusEvent): void {
+  if (!isTextInput(e.target)) return;
+  window.clearTimeout(blurTimer);
+  blurTimer = undefined;
+  inputFocused.value = true;
+}
+
+function onFocusOut(e: FocusEvent): void {
+  if (isTextInput(e.relatedTarget)) return;
+  window.clearTimeout(blurTimer);
+  blurTimer = window.setTimeout(() => {
+    blurTimer = undefined;
+    inputFocused.value = isTextInput(document.activeElement);
+  }, 80);
+}
+
+function onViewportResize(): void {
+  const vp = window.visualViewport;
+  if (!vp) return;
+  if (Math.abs(vp.width - lastViewportWidth) > 50) {
+    lastViewportWidth = vp.width;
+    baseViewportHeight = vp.height;
+    viewportShrunk.value = false;
+    return;
+  }
+  if (vp.height > baseViewportHeight) {
+    baseViewportHeight = vp.height;
+  }
+  viewportShrunk.value = baseViewportHeight - vp.height > 140;
+}
+
+watch(open, (isOpen) => {
+  unregisterHubDismiss?.();
+  unregisterHubDismiss = isOpen ? registerDismiss(close) : null;
+});
+
 watch(visible, (v) => {
-  if (!v) close();
+  if (!v) {
+    window.clearTimeout(holdTimer);
+    holdTimer = undefined;
+    pressing.value = false;
+    bloomedThisPress = false;
+    close();
+  }
 });
 
 onMounted(() => {
   window.addEventListener('keydown', onKeydown);
+  document.addEventListener('focusin', onFocusIn);
+  document.addEventListener('focusout', onFocusOut);
+  if (window.visualViewport) {
+    baseViewportHeight = window.visualViewport.height;
+    lastViewportWidth = window.visualViewport.width;
+    window.visualViewport.addEventListener('resize', onViewportResize);
+  }
   if (!store.loaded) void store.load();
 });
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown);
+  document.removeEventListener('focusin', onFocusIn);
+  document.removeEventListener('focusout', onFocusOut);
+  window.visualViewport?.removeEventListener('resize', onViewportResize);
   window.clearTimeout(holdTimer);
+  holdTimer = undefined;
+  window.clearTimeout(blurTimer);
+  blurTimer = undefined;
+  unregisterHubDismiss?.();
+  unregisterHubDismiss = null;
 });
 </script>
 
 <template>
   <div v-if="visible">
-    <Transition name="hub-fade">
+    <Transition name="hub-overlay">
       <div
         v-if="open"
         class="hub-overlay"
@@ -235,7 +332,7 @@ onBeforeUnmount(() => {
     <div class="hub-wrap" :class="{ open }">
       <button
         class="hub"
-        :class="{ open }"
+        :class="{ open, pressing: pressing && !open }"
         :aria-label="open ? 'Close navigation hub' : 'Log a transaction. Hold for module navigation.'"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
@@ -244,23 +341,10 @@ onBeforeUnmount(() => {
         @click="onClick"
         @contextmenu.prevent
       >
-        <svg
-          v-if="open"
-          class="hub-close-icon"
-          width="22"
-          height="22"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M18 6 6 18" />
-          <path d="m6 6 12 12" />
+        <svg class="hub-ring" viewBox="0 0 62 62" aria-hidden="true">
+          <circle class="hub-ring-fill" cx="31" cy="31" r="29.5" pathLength="100" />
         </svg>
-        <span v-else class="hub-closed-inner">
+        <span class="hub-icon-wrap" aria-hidden="true">
           <CategoryIcon name="plus" :size="22" :stroke-width="2.5" class="hub-plus" />
           <span class="hub-sub">Log</span>
         </span>
@@ -276,6 +360,7 @@ onBeforeUnmount(() => {
   z-index: 45;
   background: rgba(13, 19, 32, 0.95);
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: calc(14px + var(--safe-top)) 16px calc(120px + var(--safe-bottom));
   display: flex;
   justify-content: center;
@@ -287,18 +372,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: hub-sheet-in 220ms var(--ease-standard);
-}
-
-@keyframes hub-sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  transform-origin: bottom center;
 }
 
 .hub-sheet-top {
@@ -325,6 +399,14 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transition:
+    transform var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard);
+}
+
+.hub-dismiss:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.16);
 }
 
 .hub-group {
@@ -389,6 +471,14 @@ onBeforeUnmount(() => {
   color: #131D33;
 }
 
+.hub-tile.hot .hub-circle {
+  transform: scale(1.08);
+  transition:
+    transform 180ms var(--ease-spring),
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
 .hub-tile-label {
   font-size: var(--text-xs);
   font-weight: 600;
@@ -402,13 +492,54 @@ onBeforeUnmount(() => {
   font-weight: 700;
 }
 
-.hub-fade-enter-active,
-.hub-fade-leave-active {
-  transition: opacity 180ms ease;
+.hub-overlay-enter-active {
+  transition: opacity 280ms var(--ease-out-expo);
 }
-.hub-fade-enter-from,
-.hub-fade-leave-to {
+.hub-overlay-leave-active {
+  transition: opacity 160ms var(--ease-in-out-fast);
+}
+.hub-overlay-enter-from,
+.hub-overlay-leave-to {
   opacity: 0;
+}
+
+.hub-overlay-enter-active .hub-sheet {
+  transition:
+    transform 240ms var(--ease-out-expo),
+    opacity 220ms var(--ease-out-expo);
+}
+.hub-overlay-leave-active .hub-sheet {
+  transition:
+    transform 160ms var(--ease-in-out-fast),
+    opacity 160ms var(--ease-in-out-fast);
+}
+.hub-overlay-enter-from .hub-sheet,
+.hub-overlay-leave-to .hub-sheet {
+  opacity: 0;
+  transform: translateY(28px) scale(0.96);
+}
+
+.hub-overlay-enter-active .hub-group {
+  transition:
+    opacity 210ms var(--ease-out-expo),
+    transform 210ms var(--ease-out-expo);
+}
+.hub-overlay-enter-active .hub-group:nth-of-type(1) {
+  transition-delay: 0ms;
+}
+.hub-overlay-enter-active .hub-group:nth-of-type(2) {
+  transition-delay: 35ms;
+}
+.hub-overlay-enter-active .hub-group:nth-of-type(3) {
+  transition-delay: 70ms;
+}
+.hub-overlay-enter-from .hub-group {
+  opacity: 0;
+  transform: translateY(12px);
+}
+.hub-overlay-leave-active .hub-group {
+  transition: none;
+  transition-delay: 0ms;
 }
 
 /* Floating Bottom-Center Button */
@@ -459,37 +590,119 @@ onBeforeUnmount(() => {
   transform: scale(0.93);
 }
 
-.hub-closed-inner {
+.hub.pressing {
+  transform: scale(0.92);
+  border-color: rgba(255, 201, 62, 0.55);
+  box-shadow:
+    0 0 18px rgba(255, 201, 62, 0.32),
+    0 8px 20px rgba(16, 23, 37, 0.38);
+}
+
+.hub-ring {
+  position: absolute;
+  inset: -1.5px;
+  width: calc(100% + 3px);
+  height: calc(100% + 3px);
+  pointer-events: none;
+  transform: rotate(-90deg);
+}
+
+.hub-ring-fill {
+  fill: none;
+  stroke: #FFC93E;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  opacity: 0;
+  transition: none;
+}
+
+.hub.pressing .hub-ring-fill {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 350ms linear;
+}
+
+.hub-icon-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
-  line-height: 1;
+  justify-content: center;
+  pointer-events: none;
 }
 
 .hub-plus {
   color: #FFC93E;
+  transform: translateY(-5px);
+  transform-origin: center;
+  transition:
+    transform 240ms var(--ease-out-expo),
+    color 240ms var(--ease-out-expo);
 }
 
-.hub-sub {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.86);
-}
-
-.hub-close-icon {
+.hub.open .hub-plus {
+  transform: translateY(0) rotate(45deg);
   color: #F8FAFC;
 }
 
+.hub-sub {
+  position: absolute;
+  bottom: 11px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.86);
+  transition:
+    opacity 160ms var(--ease-out-expo),
+    transform 160ms var(--ease-out-expo);
+}
+
+.hub.open .hub-sub {
+  opacity: 0;
+  transform: translateY(4px) scale(0.8);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hub.pressing,
+  .hub:active,
+  .hub-tile:active .hub-circle,
+  .hub-tile.hot .hub-circle,
+  .hub-dismiss:active,
+  .hub-overlay-enter-from .hub-sheet,
+  .hub-overlay-leave-to .hub-sheet,
+  .hub-overlay-enter-from .hub-group,
+  .hub.open .hub-sub {
+    transform: none !important;
+  }
+
+  .hub-overlay-enter-active .hub-group {
+    transition-delay: 0ms !important;
+  }
+
+  .hub-overlay-leave-active .hub-group {
+    transition: none !important;
+  }
+
+  .hub-overlay-enter-active,
+  .hub-overlay-leave-active,
+  .hub-overlay-enter-active .hub-sheet,
+  .hub-overlay-leave-active .hub-sheet,
+  .hub-overlay-enter-active .hub-group,
   .hub,
+  .hub-ring-fill,
+  .hub-plus,
+  .hub-sub,
   .hub-circle,
-  .hub-sheet,
-  .hub-fade-enter-active,
-  .hub-fade-leave-active {
-    transition: none;
-    animation: none;
+  .hub-dismiss {
+    transition-property: opacity, background-color, color, border-color !important;
+    transition-duration: 120ms !important;
   }
 }
 </style>
