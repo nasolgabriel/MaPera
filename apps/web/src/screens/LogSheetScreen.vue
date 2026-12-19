@@ -4,11 +4,23 @@ import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { matchSavedItems, suggestedPrice } from '../domain/savedItems';
+import { formatDisplayDate } from '../utils/dateFormat';
 import CategoryIcon from '../components/CategoryIcon.vue';
+import DatePickerSheet from '../components/DatePickerSheet.vue';
 import PaydaySplitSheet from '../components/PaydaySplitSheet.vue';
-import type { SavedItem, Transaction } from '../db/repositories/types';
+import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
+import type { Account, SavedItem, Transaction } from '../db/repositories/types';
 
 type Kind = 'expense' | 'income' | 'saving';
+type PickerKind = 'from' | 'to' | 'account' | null;
+const KINDS = ['expense', 'income', 'saving'] as const;
+const ACCOUNT_TYPE_LABEL: Record<Account['type'], string> = {
+  cash: 'Cash',
+  ewallet: 'E-wallet',
+  bank: 'Bank',
+  investment: 'Investment',
+  credit_card: 'Credit card',
+};
 
 const router = useRouter();
 const route = useRoute();
@@ -17,6 +29,7 @@ const store = useLedgerStore();
 const editing = ref<Transaction | null>(null);
 
 const kind = ref<Kind>('expense');
+const activeKindIndex = computed(() => KINDS.indexOf(kind.value));
 /** Whole-peso text by default (e.g. "150" -> ₱150.00, "150.25" -> ₱150.25). */
 const amountInput = ref('');
 const categoryId = ref<string | null>(null);
@@ -29,6 +42,8 @@ const confirmDelete = ref(false);
 const splitTxn = ref<Transaction | null>(null);
 const savedItemId = ref<string | null>(null);
 const saveAsItem = ref(false);
+const activePicker = ref<PickerKind>(null);
+const datePickerOpen = ref(false);
 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
@@ -65,6 +80,54 @@ const amountLabel = computed(() => {
 const regularAccounts = computed(() => store.accounts.filter((a) => !a.archived && !isSavingsAccount(a)));
 const savingsAccounts = computed(() => store.accounts.filter((a) => !a.archived && isSavingsAccount(a)));
 const activeAccounts = computed(() => store.accounts.filter((a) => !a.archived));
+const accountOptions = computed<SelectOption[]>(() =>
+  activeAccounts.value.map((a) => ({
+    value: a.id,
+    label: a.name,
+    subtitle: ACCOUNT_TYPE_LABEL[a.type],
+    color: a.essence_color,
+  })),
+);
+
+const pickerTitle = computed(() => {
+  if (activePicker.value === 'from') return 'From account';
+  if (activePicker.value === 'to') return 'To account';
+  return 'Account';
+});
+
+const pickerModelValue = computed(() => {
+  if (activePicker.value === 'to') return toAccountId.value ?? '';
+  return accountId.value ?? '';
+});
+
+function accountLabel(id: string | null): string {
+  if (!id) return 'Select account';
+  return store.accounts.find((a) => a.id === id)?.name ?? 'Select account';
+}
+
+function onPickerSelect(id: string): void {
+  if (activePicker.value === 'account') {
+    accountId.value = id;
+    return;
+  }
+  if (activePicker.value === 'from') {
+    const prev = accountId.value;
+    accountId.value = id;
+    if (toAccountId.value === id) {
+      toAccountId.value =
+        prev && prev !== id ? prev : activeAccounts.value.find((a) => a.id !== id)?.id ?? null;
+    }
+    return;
+  }
+  if (activePicker.value === 'to') {
+    const prev = toAccountId.value;
+    toAccountId.value = id;
+    if (accountId.value === id) {
+      accountId.value =
+        prev && prev !== id ? prev : activeAccounts.value.find((a) => a.id !== id)?.id ?? null;
+    }
+  }
+}
 
 const suggestions = computed<SavedItem[]>(() =>
   editing.value !== null || kind.value === 'saving' || savedItemId.value !== null
@@ -106,14 +169,21 @@ const canSave = computed(() => {
 function pickKind(k: Kind): void {
   kind.value = k;
   categoryId.value = null;
+  savedItemId.value = null;
+  saveAsItem.value = false;
   confirmDelete.value = false;
   applyDefaults();
 }
 
 function applyDefaults(): void {
   if (kind.value === 'saving') {
-    accountId.value = regularAccounts.value[0]?.id ?? null;
-    toAccountId.value = savingsAccounts.value[0]?.id ?? null;
+    const fromId = regularAccounts.value[0]?.id ?? activeAccounts.value[0]?.id ?? null;
+    const toId =
+      savingsAccounts.value.find((a) => a.id !== fromId)?.id ??
+      activeAccounts.value.find((a) => a.id !== fromId)?.id ??
+      null;
+    accountId.value = fromId;
+    toAccountId.value = toId;
   } else {
     accountId.value = activeAccounts.value[0]?.id ?? null;
     toAccountId.value = null;
@@ -229,8 +299,9 @@ onMounted(async () => {
     <header class="top-bar">
       <button class="close" type="button" aria-label="Close" @click="router.push('/')">✕</button>
       <div class="kinds" role="tablist">
+        <span class="kind-indicator" :style="{ '--i': activeKindIndex }" aria-hidden="true"></span>
         <button
-          v-for="k in (['expense', 'income', 'saving'] as const)"
+          v-for="k in KINDS"
           :key="k"
           role="tab"
           :aria-selected="kind === k"
@@ -250,126 +321,185 @@ onMounted(async () => {
       <span class="amount-hint">Whole pesos · tap . for centavos</span>
     </section>
 
-    <!-- Division 2: Category Grid (or Transfer Route when Saving) -->
-    <section v-if="kind !== 'saving'" class="ui-group">
-      <div class="ui-group-head">
-        <h2 class="ui-group-title">Category</h2>
-      </div>
-      <div class="cats">
-        <button
-          v-for="c in gridCategories"
-          :key="c.id"
-          type="button"
-          :class="['cat', { active: categoryId === c.id }]"
-          @click="categoryId = categoryId === c.id ? null : c.id"
-        >
-          <span class="cat-icon">
-            <CategoryIcon :name="c.icon" :size="19" :stroke-width="categoryId === c.id ? 2.1 : 1.85" />
-          </span>
-          <span class="cat-name">{{ c.name }}</span>
-        </button>
-        <p v-if="gridCategories.length === 0" class="hint">No categories yet.</p>
-      </div>
-    </section>
-
-    <section v-else-if="savingsAccounts.length === 0" class="saving-empty ui-card">
-      <p class="hint">Add a bank, e-wallet, or investment account to log savings.</p>
-      <button type="button" class="link-btn" @click="router.push('/accounts')">Add account</button>
-    </section>
-
-    <section v-else class="ui-group">
-      <div class="ui-group-head">
-        <h2 class="ui-group-title">Transfer Accounts</h2>
-      </div>
-      <div class="ui-card-flush ui-divider-list">
-        <label class="detail-row">
-          <span class="detail-label">From account</span>
-          <select v-model="accountId" class="detail-select">
-            <option v-for="a in regularAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-          </select>
-        </label>
-        <label class="detail-row">
-          <span class="detail-label">To savings</span>
-          <select v-model="toAccountId" class="detail-select">
-            <option v-for="a in savingsAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-          </select>
-        </label>
-      </div>
-    </section>
-
-    <!-- Division 3: Details Group (Account, Date, Note & Quick-Fill) -->
-    <section class="ui-group">
-      <div class="ui-group-head">
-        <h2 class="ui-group-title">Details</h2>
-      </div>
-      <div class="ui-card-flush ui-divider-list">
-        <div class="meta-split">
-          <label v-if="kind !== 'saving'" class="meta-cell">
-            <span class="detail-label">Account</span>
-            <select v-model="accountId" class="detail-select">
-              <option v-for="a in activeAccounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-            </select>
-          </label>
-          <label class="meta-cell">
-            <span class="detail-label">Date</span>
-            <input v-model="date" type="date" aria-label="Date" class="detail-date mono" />
-          </label>
+    <div class="sheet-scroll">
+      <!-- Division 2: Category Grid (or Transfer Route when Saving) -->
+      <section v-if="kind !== 'saving'" class="ui-group">
+        <div class="ui-group-head">
+          <h2 class="ui-group-title">Category</h2>
         </div>
-
-        <div class="note-wrap">
-          <input
-            v-model="note"
-            type="text"
-            class="note"
-            aria-label="Note"
-            placeholder="Add a note or saved item…"
-          />
+        <div class="cats">
+          <button
+            v-for="c in gridCategories"
+            :key="c.id"
+            type="button"
+            :class="['cat', { active: categoryId === c.id }]"
+            @click="categoryId = categoryId === c.id ? null : c.id"
+          >
+            <span class="cat-icon">
+              <CategoryIcon :name="c.icon" :size="19" :stroke-width="categoryId === c.id ? 2.1 : 1.85" />
+            </span>
+            <span class="cat-name">{{ c.name }}</span>
+          </button>
+          <p v-if="gridCategories.length === 0" class="hint">No categories yet.</p>
         </div>
+      </section>
 
-        <ul v-if="suggestions.length > 0" class="suggestions">
-          <li v-for="(item, i) in suggestions" :key="item.id">
-            <button type="button" :class="['suggestion', { top: i === 0 }]" @click="applySuggestion(item)">
-              <span class="s-left">
-                <span class="s-name">{{ item.name }}</span>
-                <span class="s-meta">
-                  <template v-if="item.description">{{ item.description }} · </template>
-                  used <span class="mono">{{ item.use_count }}×</span>
-                </span>
-              </span>
-              <span :class="['s-price', 'amount', { lead: i === 0 }]">{{ peso.format(suggestedPrice(item) / 100) }}</span>
+      <section v-else-if="!editing && activeAccounts.length < 2" class="saving-empty ui-card">
+        <p class="hint">Add a bank, e-wallet, or investment account to log savings.</p>
+        <button type="button" class="link-btn" @click="router.push('/accounts')">Add account</button>
+      </section>
+
+      <section v-else class="ui-group">
+        <div class="ui-group-head">
+          <h2 class="ui-group-title">Transfer Accounts</h2>
+        </div>
+        <div class="ui-card-flush ui-divider-list">
+          <div class="detail-row">
+            <span class="detail-label">From account</span>
+            <button
+              type="button"
+              class="detail-trigger"
+              aria-label="From account"
+              @click="activePicker = 'from'"
+            >
+              <span class="trigger-text">{{ accountLabel(accountId) }}</span>
+              <svg class="trigger-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
             </button>
-          </li>
-        </ul>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">To account</span>
+            <button
+              type="button"
+              class="detail-trigger"
+              aria-label="To account"
+              @click="activePicker = 'to'"
+            >
+              <span class="trigger-text">{{ accountLabel(toAccountId) }}</span>
+              <svg class="trigger-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
 
-        <label v-if="canSaveAsItem" class="as-item">
-          <input v-model="saveAsItem" type="checkbox" class="as-item-box" />
-          <span>Save this log to Saved Items library</span>
-        </label>
-      </div>
-    </section>
+      <!-- Division 3: Details Group (Account, Date, Note & Quick-Fill) -->
+      <section class="ui-group">
+        <div class="ui-group-head">
+          <h2 class="ui-group-title">Details</h2>
+        </div>
+        <div class="ui-card-flush ui-divider-list">
+          <div :class="['meta-split', { single: kind === 'saving' }]">
+            <div v-if="kind !== 'saving'" class="meta-cell">
+              <span class="detail-label">Account</span>
+              <button
+                type="button"
+                class="detail-trigger"
+                aria-label="Account"
+                @click="activePicker = 'account'"
+              >
+                <span class="trigger-text">{{ accountLabel(accountId) }}</span>
+                <svg class="trigger-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+            </div>
+            <div class="meta-cell">
+              <span class="detail-label">Date</span>
+              <button
+                type="button"
+                class="detail-trigger detail-date mono"
+                aria-label="Date"
+                @click="datePickerOpen = true"
+              >
+                <span class="trigger-text">{{ formatDisplayDate(date) }}</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="note-wrap">
+            <input
+              v-model="note"
+              type="text"
+              class="note"
+              aria-label="Note"
+              placeholder="Add a note or saved item…"
+            />
+          </div>
+
+          <ul v-if="suggestions.length > 0" class="suggestions">
+            <li v-for="(item, i) in suggestions" :key="item.id">
+              <button type="button" :class="['suggestion', { top: i === 0 }]" @click="applySuggestion(item)">
+                <span class="s-left">
+                  <span class="s-name">{{ item.name }}</span>
+                  <span class="s-meta">
+                    <template v-if="item.description">{{ item.description }} · </template>
+                    used <span class="mono">{{ item.use_count }}×</span>
+                  </span>
+                </span>
+                <span :class="['s-price', 'amount', { lead: i === 0 }]">{{ peso.format(suggestedPrice(item) / 100) }}</span>
+              </button>
+            </li>
+          </ul>
+
+          <label v-if="canSaveAsItem" class="as-item">
+            <input v-model="saveAsItem" type="checkbox" class="as-item-box" />
+            <span>Save this log to Saved Items library</span>
+          </label>
+        </div>
+      </section>
+    </div>
 
     <!-- Division 4: Whole-Peso Keypad & Primary CTA -->
-    <div class="keypad">
-      <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="key" @click="tapKey(d)">{{ d }}</button>
-      <button type="button" class="key key-muted" aria-label="Decimal point" @click="tapKey('.')">.</button>
-      <button type="button" class="key" @click="tapKey('0')">0</button>
-      <button type="button" class="key key-muted" aria-label="Backspace" @click="backspace">⌫</button>
+    <div class="sheet-dock">
+      <div class="keypad">
+        <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="key" @click="tapKey(d)">{{ d }}</button>
+        <button type="button" class="key key-muted" aria-label="Decimal point" @click="tapKey('.')">.</button>
+        <button type="button" class="key" @click="tapKey('0')">0</button>
+        <button type="button" class="key key-muted" aria-label="Backspace" @click="backspace">⌫</button>
+      </div>
+
+      <div class="sheet-actions">
+        <button
+          v-if="editing !== null"
+          type="button"
+          class="delete-btn"
+          :disabled="saving"
+          @click="remove"
+        >
+          {{ confirmDelete ? 'Tap again to delete' : 'Delete' }}
+        </button>
+        <button type="button" class="save" :disabled="!canSave" @click="save">{{ saving ? '…' : 'Save' }}</button>
+      </div>
     </div>
 
-    <div class="sheet-actions">
-      <button
-        v-if="editing !== null"
-        type="button"
-        class="delete-btn"
-        :disabled="saving"
-        @click="remove"
-      >
-        {{ confirmDelete ? 'Tap again to delete' : 'Delete' }}
-      </button>
-      <button type="button" class="save" :disabled="!canSave" @click="save">{{ saving ? '…' : 'Save' }}</button>
-    </div>
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="activePicker !== null"
+        :model-value="pickerModelValue"
+        :options="accountOptions"
+        :title="pickerTitle"
+        empty-message="No active accounts."
+        @update:model-value="onPickerSelect"
+        @close="activePicker = null"
+      />
+    </Transition>
 
-    <PaydaySplitSheet v-if="splitTxn" :txn="splitTxn" @done="router.push('/')" />
+    <Transition name="sheet">
+      <DatePickerSheet
+        v-if="datePickerOpen"
+        v-model="date"
+        title="Transaction date"
+        :today-iso="store.today"
+        @close="datePickerOpen = false"
+      />
+    </Transition>
+
+    <Transition name="sheet">
+      <PaydaySplitSheet v-if="splitTxn" :key="splitTxn.id" :txn="splitTxn" @done="router.push('/')" />
+    </Transition>
   </main>
 </template>
 
@@ -377,14 +507,16 @@ onMounted(async () => {
 .sheet {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  height: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+  overflow: hidden;
   max-width: 480px;
   margin: 0 auto;
-  padding: 12px 16px calc(18px + var(--safe-bottom));
-  gap: 12px;
+  padding: 8px 16px calc(12px + var(--safe-bottom));
+  gap: 8px;
 }
 
 .top-bar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -405,6 +537,7 @@ onMounted(async () => {
 }
 
 .kinds {
+  position: relative;
   flex: 1;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -414,29 +547,55 @@ onMounted(async () => {
   box-shadow: var(--shadow-card);
 }
 
+.kind-indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary);
+  transform: translateX(calc(var(--i, 0) * 100%));
+  transition: transform var(--dur-open) var(--ease-spring);
+  pointer-events: none;
+}
+
 .kind {
+  position: relative;
+  z-index: 1;
   min-height: 38px;
   min-width: 0;
   border-radius: var(--radius-pill);
+  background: transparent;
   color: var(--color-textDim);
   font-size: var(--text-sm);
   font-weight: 600;
-  transition: background-color 140ms ease, color 140ms ease;
+  transition: color var(--dur-move) var(--ease-standard);
 }
 
 .kind.active {
-  background: var(--color-primary);
   color: var(--color-onPrimary);
   font-weight: 700;
 }
 
 .amount-display {
+  flex: none;
   text-align: center;
-  padding: 16px 14px 12px;
+  padding: 10px 14px 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
+}
+
+.sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .amount-row {
@@ -544,15 +703,19 @@ onMounted(async () => {
 }
 
 .meta-split {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.meta-split.single {
+  grid-template-columns: 1fr;
 }
 
 .meta-cell {
-  flex: 1 1 140px;
+  min-width: 0;
   min-height: 48px;
-  padding: 6px 0;
+  padding: 4px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -566,21 +729,34 @@ onMounted(async () => {
   flex: none;
 }
 
-.detail-select,
-.detail-date {
+.detail-trigger {
   min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  padding: 0;
   border: none;
   background: transparent;
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-base);
   font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
   text-align: right;
 }
 
-.detail-select:focus,
-.detail-date:focus {
-  outline: none;
+.trigger-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trigger-chevron {
+  flex: none;
+  color: var(--color-textDim);
 }
 
 .note-wrap {
@@ -680,27 +856,32 @@ onMounted(async () => {
   accent-color: var(--color-primary);
 }
 
+.sheet-dock {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: auto;
+  gap: clamp(6px, 1dvh, 10px);
 }
 
 .key {
-  min-height: 50px;
+  height: clamp(44px, 6dvh, 54px);
+  min-height: 44px;
   border-radius: var(--radius-tile);
   background: var(--surface-card);
   box-shadow: var(--shadow-card);
+  border: var(--key-border);
   color: var(--color-text);
   font-family: 'Spline Sans Mono', monospace;
-  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(20px, 2.7dvh, 24px);
   font-weight: 600;
   transition: transform var(--dur-press) var(--ease-standard), background-color 120ms ease;
-}
-
-:root[data-theme='dark'] .key {
-  border: 1px solid var(--color-border);
 }
 
 .key:active {
@@ -768,10 +949,23 @@ onMounted(async () => {
 @media (prefers-reduced-motion: reduce) {
   .cursor,
   .cat,
-  .key,
-  .kind {
+  .key {
     animation: none;
     transition: none;
+  }
+
+  .kind-indicator {
+    transition: none !important;
+  }
+
+  .cat:active,
+  .key:active {
+    transform: none !important;
+  }
+
+  .kind {
+    transition-property: color !important;
+    transition-duration: 120ms !important;
   }
 }
 </style>
