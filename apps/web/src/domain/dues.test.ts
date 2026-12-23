@@ -3,7 +3,7 @@ import {
   dueNextMonth, dueThisMonth, duesTotal, nextDueAfter, parseRecurringTemplate, stillDue,
 } from './dues';
 import type { RecurringTemplate } from './dues';
-import type { Recurring, Transaction } from '../db/repositories/types';
+import type { Account, Recurring, Transaction } from '../db/repositories/types';
 
 function tmplJson(
   over: Partial<RecurringTemplate> & Pick<RecurringTemplate, 'amount' | 'kind' | 'account_id'>,
@@ -144,6 +144,40 @@ describe('dueThisMonth (§8.5)', () => {
     // Negative remaining_payments with !linked is also excluded.
     expect(dueThisMonth([{ ...paidOffLoan, remaining_payments: -1 }], [], '2026-08')).toEqual([]);
   });
+
+  it('skips unlinked dues referencing an archived account (account_id or to_account_id) while preserving linked history', () => {
+    const accounts: Account[] = [
+      {
+        id: 'acc-cash', name: 'Cash', type: 'cash', starting_balance: 0, essence_color: '#1E3A6E',
+        archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+      },
+      {
+        id: 'acc-archived', name: 'Old Card', type: 'credit_card', starting_balance: 0, essence_color: '#B3282D',
+        archived: true, credit_limit: 100000, statement_day: 15, due_day: 5, points_rate: null,
+      },
+    ];
+    const archivedFrom = rec({
+      id: 'r-arch-from',
+      template: tmplJson({ amount: 54900, kind: 'expense', account_id: 'acc-archived', note: 'Old Sub' }),
+      next_due: '2026-07-15',
+    });
+    const archivedTo = rec({
+      id: 'r-arch-to',
+      template: tmplJson({ amount: 100000, kind: 'expense', account_id: 'acc-cash', to_account_id: 'acc-archived', note: 'Old Bill' }),
+      next_due: '2026-07-18',
+    });
+
+    // Unlinked dues referencing an archived account are skipped
+    expect(dueThisMonth([netflix, archivedFrom, archivedTo], [], '2026-07', accounts).map((r) => r.id)).toEqual(['r-netflix']);
+
+    // Already-linked historical due in the month remains visible as paid
+    const linked = txn({ id: 't-hist', recurring_id: 'r-arch-from', date: '2026-07-15', amount: 54900 });
+    const withLinked = dueThisMonth([netflix, archivedFrom, archivedTo], [linked], '2026-07', accounts);
+    expect(withLinked.map((r) => ({ id: r.id, paid: r.paid }))).toEqual([
+      { id: 'r-netflix', paid: false },
+      { id: 'r-arch-from', paid: true },
+    ]);
+  });
 });
 
 describe('dueNextMonth (§8.5 projection + diff note)', () => {
@@ -166,5 +200,31 @@ describe('dueNextMonth (§8.5 projection + diff note)', () => {
     const next = dueNextMonth([netflix, spotify], '2026-07');
     expect(next.delta).toBe(0);
     expect(next.reason).toBeNull();
+  });
+
+  it('skips recurrings referencing an archived account_id or to_account_id in next-month projections', () => {
+    const accounts: Account[] = [
+      {
+        id: 'acc-cash', name: 'Cash', type: 'cash', starting_balance: 0, essence_color: '#1E3A6E',
+        archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+      },
+      {
+        id: 'acc-archived', name: 'Old Bank', type: 'bank', starting_balance: 0, essence_color: '#0D7A3F',
+        archived: true, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+      },
+    ];
+    const archivedFrom = rec({
+      id: 'r-arch-from',
+      template: tmplJson({ amount: 50000, kind: 'expense', account_id: 'acc-archived', note: 'Archived Sub' }),
+      next_due: '2026-08-05',
+    });
+    const archivedTo = rec({
+      id: 'r-arch-to',
+      template: tmplJson({ amount: 80000, kind: 'expense', account_id: 'acc-cash', to_account_id: 'acc-archived', note: 'Archived Dest' }),
+      next_due: '2026-07-20',
+    });
+
+    const next = dueNextMonth([netflix, archivedFrom, archivedTo], '2026-07', accounts);
+    expect(next).toEqual({ total: 54900, delta: 0, reason: null });
   });
 });

@@ -137,4 +137,68 @@ describe('domain/backup', () => {
     expect(csv).toContain('2026-07-16,transfer,2000.00,200000,Cash,BPI Savings,,Payday sweep,,,');
     expect(csv).toContain('2026-07-15,expense,120.50,12050,Cash,,Food,"Lunch, ""special""\nrice",,,');
   });
+
+  it('round-trips archived accounts and recurring templates referencing them, resolving CSV labels cleanly', () => {
+    const snap = sampleSnapshot();
+    snap.accounts.push({
+      id: 'acc-old',
+      name: 'Old E-Wallet',
+      type: 'ewallet',
+      starting_balance: 0,
+      essence_color: '#1E3A6E',
+      archived: true,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+    });
+    snap.recurring.push({
+      id: 'rec-archived',
+      template: JSON.stringify({
+        amount: 49900,
+        kind: 'expense',
+        account_id: 'acc-old',
+        to_account_id: null,
+        category_id: 'cat-food',
+        note: 'Legacy Plan',
+        total_payments: null,
+        interval_months: null,
+      }),
+      kind: 'subscription',
+      frequency: 'monthly',
+      next_due: '2026-08-01',
+      auto_post: false,
+      remaining_payments: null,
+    });
+    snap.transactions.push({
+      id: 'txn-archived-1',
+      amount: 49900,
+      kind: 'expense',
+      account_id: 'acc-old',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-07-17',
+      note: 'Legacy Plan',
+      discount_rule_id: null,
+      recurring_id: 'rec-archived',
+      saved_item_id: null,
+    });
+
+    const payload = buildBackupPayload(snap, '2026-07-21T08:00:00.000Z');
+    const parsed = parseBackupPayload(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.payload.tables.accounts.find((a) => a.id === 'acc-old')?.archived).toBe(true);
+    expect(parsed.payload.tables.recurring).toHaveLength(1);
+    expect(parsed.summary.accounts).toBe(3);
+    expect(parsed.summary.recurring).toBe(1);
+
+    const csv = transactionsToCsv(
+      parsed.payload.tables.transactions,
+      parsed.payload.tables.accounts,
+      parsed.payload.tables.categories,
+    );
+    expect(csv).toContain('2026-07-17,expense,499.00,49900,Old E-Wallet,,Food,Legacy Plan,rec-archived,,');
+  });
 });

@@ -3,7 +3,7 @@ import { setActivePinia, createPinia } from 'pinia';
 import { createSqlJsDriver } from '../db/drivers/sqljsDriver';
 import type { SqlDriver } from '../db/driver';
 import { seed } from '../db/seed';
-import { createAccountsRepo } from '../db/repositories/accountsRepo';
+import { createAccountsRepo, DUPLICATE_ACCOUNT_ERROR } from '../db/repositories/accountsRepo';
 import { createGoalsRepo } from '../db/repositories/goalsRepo';
 import { createInvestmentValuesRepo } from '../db/repositories/investmentValuesRepo';
 import { createRecurringRepo } from '../db/repositories/recurringRepo';
@@ -1306,5 +1306,161 @@ describe('M7 store regressions (BUG-004, BUG-018, BUG-020, BUG-021, BUG-022)', (
     const txns = await createTransactionsRepo(dbRef.current!).list();
     expect(accounts).toHaveLength(2);
     expect(txns.some((t) => t.note === 'Before failed restore')).toBe(true);
+  });
+});
+
+describe('Phase 1 Batch 2 store guards (BUG-06, BUG-07)', () => {
+  it('saveAccount rejects normalized duplicate active account names on create & update', async () => {
+    const store = useLedgerStore();
+    await store.load();
+
+    // Seed accounts: 'Cash' (acc-cash) and 'BPI' (acc-bank)
+    await expect(
+      store.saveAccount({
+        id: 'acc-dup',
+        name: '  bpi ',
+        type: 'bank',
+        starting_balance: 0,
+        essence_color: '#0D7A3F',
+        archived: false,
+        credit_limit: null,
+        statement_day: null,
+        due_day: null,
+        points_rate: null,
+      }),
+    ).rejects.toThrow(DUPLICATE_ACCOUNT_ERROR);
+
+    const cash = store.accounts.find((a) => a.id === 'acc-cash')!;
+    await expect(store.saveAccount({ ...cash, name: '  BPI  ' })).rejects.toThrow(DUPLICATE_ACCOUNT_ERROR);
+
+    // Renaming self with extra spaces/casing succeeds
+    await expect(store.saveAccount({ ...cash, name: '  cash ' })).resolves.toBeUndefined();
+  });
+
+  it('archiveAccount soft-deletes and guards against archiving the last active account (also in saveAccount)', async () => {
+    const store = useLedgerStore();
+    await store.load();
+    expect(store.accounts.filter((a) => !a.archived)).toHaveLength(2);
+
+    // Archiving one of two active accounts succeeds & keeps historical balances/transactions
+    await store.archiveAccount('acc-cash');
+    expect(store.accounts.find((a) => a.id === 'acc-cash')?.archived).toBe(true);
+    expect(store.accounts.filter((a) => !a.archived)).toHaveLength(1);
+    expect(store.transactions.some((t) => t.account_id === 'acc-cash')).toBe(true);
+
+    // Archiving an already archived account is a safe no-op
+    await expect(store.archiveAccount('acc-cash')).resolves.toBeUndefined();
+
+    // Archiving the last remaining active account is blocked in both archiveAccount and saveAccount
+    await expect(store.archiveAccount('acc-bank')).rejects.toThrow('Cannot archive the last active account.');
+    const bank = store.accounts.find((a) => a.id === 'acc-bank')!;
+    await expect(store.saveAccount({ ...bank, archived: true })).rejects.toThrow('Cannot archive the last active account.');
+    expect(store.accounts.find((a) => a.id === 'acc-bank')?.archived).toBe(false);
+
+    // Creating a new active account with the archived account's name is allowed
+    await expect(
+      store.saveAccount({
+        id: 'acc-cash-2',
+        name: 'cash',
+        type: 'cash',
+        starting_balance: 5000,
+        essence_color: '#1E3A6E',
+        archived: false,
+        credit_limit: null,
+        statement_day: null,
+        due_day: null,
+        points_rate: null,
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it('skips archived account templates in runRecurring, logDue, and autoTransferByAccount', async () => {
+    await createAccountsRepo(dbRef.current!).create({
+      id: 'acc-archived',
+      name: 'Archived Wallet',
+      type: 'ewallet',
+      starting_balance: 0,
+      essence_color: '#1E3A6E',
+      archived: true,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+    });
+
+    const recRepo = createRecurringRepo(dbRef.current!);
+    await recRepo.create({
+      id: 'rec-arch-auto',
+      kind: 'subscription',
+      frequency: 'monthly',
+      next_due: '2026-07-05',
+      auto_post: true,
+      remaining_payments: null,
+      template: JSON.stringify({
+        amount: 50000, kind: 'expense', account_id: 'acc-archived', to_account_id: null,
+        category_id: 'cat-food', note: 'Archived Auto', total_payments: null, interval_months: null,
+      }),
+    });
+    await recRepo.create({
+      id: 'rec-arch-manual',
+      kind: 'bill',
+      frequency: 'monthly',
+      next_due: '2026-07-10',
+      auto_post: false,
+      remaining_payments: null,
+      template: JSON.stringify({
+        amount: 75000, kind: 'expense', account_id: 'acc-cash', to_account_id: 'acc-archived',
+        category_id: null, note: 'Archived Manual', total_payments: null, interval_months: null,
+      }),
+    });
+    await recRepo.create({
+      id: 'rec-arch-transfer',
+      kind: 'transfer',
+      frequency: 'monthly',
+      next_due: '2026-07-12',
+      auto_post: true,
+      remaining_payments: null,
+      template: JSON.stringify({
+        amount: 100000, kind: 'transfer', account_id: 'acc-cash', to_account_id: 'acc-archived',
+        category_id: null, note: 'Archived Transfer', total_payments: null, interval_months: null,
+      }),
+    });
+
+    const store = useLedgerStore();
+    store.month = MONTH;
+    await store.load(); // triggers runRecurring(today='2026-07-14')
+
+    expect(store.autoTransferByAccount.has('acc-archived')).toBe(false);
+    expect(store.duesRows.some((r) => r.id === 'rec-arch-auto' || r.id === 'rec-arch-manual')).toBe(false);
+
+    await store.runRecurring('2026-07-20');
+    await store.logDue('rec-arch-manual');
+
+    const txns = await createTransactionsRepo(dbRef.current!).list();
+    expect(txns.filter((t) => t.recurring_id !== null)).toHaveLength(0);
+    expect((await recRepo.getById('rec-arch-auto'))?.next_due).toBe('2026-07-05');
+    expect((await recRepo.getById('rec-arch-manual'))?.next_due).toBe('2026-07-10');
+  });
+
+  it('restoreBackup succeeds when a legacy backup contains duplicate active account names', async () => {
+    const store = useLedgerStore();
+    await store.load();
+    const payload = JSON.parse(await store.exportBackupJson('2026-07-21T08:00:00.000Z'));
+    payload.tables.accounts.push({
+      id: 'acc-legacy-dup',
+      name: '  cash  ',
+      type: 'cash',
+      starting_balance: 25000,
+      essence_color: '#1E3A6E',
+      archived: false,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+    });
+
+    await expect(store.restoreBackup(payload)).resolves.toBeUndefined();
+    expect(store.accounts).toHaveLength(3);
+    expect(store.accounts.some((a) => a.id === 'acc-legacy-dup' && !a.archived)).toBe(true);
   });
 });

@@ -1,14 +1,38 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useSheetGuard } from '../composables/useSheetGuard';
 import { essenceColors } from '../theme/tokens';
 import { essenceShades, essenceVars } from '../theme/essence';
+import { normalizeAccountName } from '../db/repositories/accountsRepo';
+import { useLedgerStore } from '../stores/ledger';
+import {
+  applyMoneyInputEvent,
+  formatCentavosForInput,
+  parseMoneyToCentavos,
+} from '../utils/moneyInput';
 import type { Account } from '../db/repositories/types';
 
-const props = defineProps<{ account: Account | null; busy?: boolean }>();
-const emit = defineEmits<{ save: [account: Account]; close: [] }>();
+const props = withDefaults(
+  defineProps<{
+    account: Account | null;
+    busy?: boolean;
+    accounts?: Account[];
+    canArchive?: boolean | undefined;
+    error?: string | null;
+  }>(),
+  {
+    canArchive: undefined,
+  },
+);
+const emit = defineEmits<{
+  save: [account: Account];
+  archive: [id: string];
+  close: [];
+  clearError: [];
+}>();
 
 useSheetGuard(() => emit('close'));
+const store = props.accounts !== undefined ? null : useLedgerStore();
 const isBusy = computed(() => props.busy ?? false);
 
 const TYPES: ReadonlyArray<{ id: Account['type']; label: string }> = [
@@ -29,28 +53,34 @@ const COLOR_NAMES: Record<string, string> = {
 };
 
 const isEdit = computed(() => props.account !== null);
+const activeAccounts = computed(() =>
+  (props.accounts ?? store?.accounts ?? []).filter((a) => !a.archived),
+);
+const canArchiveResolved = computed(() => props.canArchive ?? activeAccounts.value.length > 1);
+const confirmingArchive = ref(false);
 
 const name = ref(props.account?.name ?? '');
 const type = ref<Account['type']>(props.account?.type ?? 'cash');
 const color = ref<string>(props.account?.essence_color ?? essenceColors[0]);
-const startingText = ref(props.account ? centavosToText(props.account.starting_balance) : '');
-const limitText = ref(props.account?.credit_limit === null || props.account === null ? '' : centavosToText(props.account.credit_limit));
-const statementText = ref(props.account?.statement_day === null || props.account === null ? '' : String(props.account.statement_day));
-const dueText = ref(props.account?.due_day === null || props.account === null ? '' : String(props.account.due_day));
-const pointsText = ref(props.account?.points_rate === null || props.account === null ? '' : centavosToText(props.account.points_rate));
-
-function centavosToText(c: number): string {
-  return c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2);
-}
-
-function toCentavos(text: string): number | null {
-  const trimmed = text.trim().replace(/,/g, '');
-  if (!/^-?\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const negative = trimmed.startsWith('-');
-  const [whole, frac = ''] = trimmed.replace('-', '').split('.');
-  const centavos = parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-  return negative ? -centavos : centavos;
-}
+const startingText = ref(props.account ? formatCentavosForInput(props.account.starting_balance) : '');
+const limitText = ref(
+  props.account === null || props.account.credit_limit === null
+    ? ''
+    : formatCentavosForInput(props.account.credit_limit),
+);
+const statementText = ref(
+  props.account === null || props.account.statement_day === null
+    ? ''
+    : String(props.account.statement_day),
+);
+const dueText = ref(
+  props.account === null || props.account.due_day === null ? '' : String(props.account.due_day),
+);
+const pointsText = ref(
+  props.account === null || props.account.points_rate === null
+    ? ''
+    : formatCentavosForInput(props.account.points_rate),
+);
 
 function toDay(text: string): number | null {
   const trimmed = text.trim();
@@ -63,14 +93,25 @@ const isCard = computed(() => type.value === 'credit_card');
 const ladder = computed(() => essenceShades(color.value));
 const shadeVars = computed(() => essenceVars(color.value));
 
+const nameError = computed(() => {
+  const normalized = normalizeAccountName(name.value);
+  if (normalized === '') return null;
+  const duplicate = activeAccounts.value.some(
+    (a) => a.id !== props.account?.id && normalizeAccountName(a.name) === normalized,
+  );
+  return duplicate ? 'An account with this name already exists.' : null;
+});
+
 const startingError = computed(() => {
   if (startingText.value.trim() === '') return null;
-  return toCentavos(startingText.value) === null ? 'Enter a valid starting balance.' : null;
+  return parseMoneyToCentavos(startingText.value, { allowNegative: true }) === null
+    ? 'Enter a valid starting balance.'
+    : null;
 });
 
 const limitError = computed(() => {
   if (!isCard.value || limitText.value.trim() === '') return null;
-  const val = toCentavos(limitText.value);
+  const val = parseMoneyToCentavos(limitText.value, { allowNegative: false });
   return val !== null && val > 0 ? null : 'Credit limit must be greater than ₱0.';
 });
 
@@ -86,25 +127,84 @@ const dueError = computed(() => {
 
 const pointsError = computed(() => {
   if (!isCard.value || pointsText.value.trim() === '') return null;
-  const val = toCentavos(pointsText.value);
+  const val = parseMoneyToCentavos(pointsText.value, { allowNegative: false });
   return val !== null && val > 0 ? null : 'Points rate must be greater than ₱0.';
 });
 
 const validationError = computed(
   () =>
+    nameError.value ??
     startingError.value ??
     (isCard.value
       ? (limitError.value ?? statementError.value ?? dueError.value ?? pointsError.value)
       : null),
 );
 
+const displayError = computed(() => validationError.value ?? (props.error || null));
+
 const canSave = computed(
   () => !isBusy.value && name.value.trim() !== '' && validationError.value === null,
 );
 
+const canTriggerArchive = computed(
+  () => !isBusy.value && canArchiveResolved.value && !props.account?.archived,
+);
+
+watch([name, type, color, startingText, limitText, statementText, dueText, pointsText], () => {
+  emit('clearError');
+});
+
+watch(
+  () => props.account,
+  (acc) => {
+    name.value = acc?.name ?? '';
+    type.value = acc?.type ?? 'cash';
+    color.value = acc?.essence_color ?? essenceColors[0];
+    startingText.value = acc ? formatCentavosForInput(acc.starting_balance) : '';
+    limitText.value =
+      acc === null || acc.credit_limit === null ? '' : formatCentavosForInput(acc.credit_limit);
+    statementText.value =
+      acc === null || acc.statement_day === null ? '' : String(acc.statement_day);
+    dueText.value = acc === null || acc.due_day === null ? '' : String(acc.due_day);
+    pointsText.value =
+      acc === null || acc.points_rate === null ? '' : formatCentavosForInput(acc.points_rate);
+    confirmingArchive.value = false;
+    emit('clearError');
+  },
+);
+
+function onNameEnter(e: KeyboardEvent): void {
+  (e.target as HTMLInputElement | null)?.blur();
+}
+
+function onStartingInput(e: Event): void {
+  startingText.value = applyMoneyInputEvent(e, startingText.value, { allowNegative: true });
+}
+
+function onLimitInput(e: Event): void {
+  limitText.value = applyMoneyInputEvent(e, limitText.value, { allowNegative: false });
+}
+
+function onPointsInput(e: Event): void {
+  pointsText.value = applyMoneyInputEvent(e, pointsText.value, { allowNegative: false });
+}
+
+function startArchive(): void {
+  if (!canTriggerArchive.value) return;
+  confirmingArchive.value = true;
+}
+
+function confirmArchive(): void {
+  if (!canTriggerArchive.value || !props.account) return;
+  emit('archive', props.account.id);
+}
+
 function save(): void {
   if (!canSave.value) return;
-  const starting = startingText.value.trim() === '' ? 0 : toCentavos(startingText.value);
+  const starting =
+    startingText.value.trim() === ''
+      ? 0
+      : parseMoneyToCentavos(startingText.value, { allowNegative: true });
   if (starting === null) return;
   emit('save', {
     id: props.account?.id ?? crypto.randomUUID(),
@@ -113,10 +213,16 @@ function save(): void {
     starting_balance: starting,
     essence_color: color.value,
     archived: props.account?.archived ?? false,
-    credit_limit: isCard.value && limitText.value.trim() !== '' ? toCentavos(limitText.value) : null,
+    credit_limit:
+      isCard.value && limitText.value.trim() !== ''
+        ? parseMoneyToCentavos(limitText.value, { allowNegative: false })
+        : null,
     statement_day: isCard.value && statementText.value.trim() !== '' ? toDay(statementText.value) : null,
     due_day: isCard.value && dueText.value.trim() !== '' ? toDay(dueText.value) : null,
-    points_rate: isCard.value && pointsText.value.trim() !== '' ? toCentavos(pointsText.value) : null,
+    points_rate:
+      isCard.value && pointsText.value.trim() !== ''
+        ? parseMoneyToCentavos(pointsText.value, { allowNegative: false })
+        : null,
   });
 }
 </script>
@@ -128,7 +234,16 @@ function save(): void {
 
       <label class="field">
         <span class="field-label">Name</span>
-        <input v-model="name" class="text" placeholder="e.g. BPI Savings" aria-label="Account name" />
+        <input
+          v-model="name"
+          type="text"
+          :class="['text', { invalid: nameError !== null }]"
+          placeholder="e.g. BPI Savings"
+          aria-label="Account name"
+          :aria-invalid="nameError !== null"
+          enterkeyhint="done"
+          @keydown.enter.prevent="onNameEnter"
+        />
       </label>
 
       <div class="field">
@@ -137,6 +252,7 @@ function save(): void {
           <button
             v-for="t in TYPES"
             :key="t.id"
+            type="button"
             class="type"
             :class="{ active: type === t.id }"
             :aria-pressed="type === t.id"
@@ -153,6 +269,7 @@ function save(): void {
           <button
             v-for="c in essenceColors"
             :key="c"
+            type="button"
             class="swatch"
             :class="{ picked: color === c }"
             :style="{ background: c }"
@@ -172,12 +289,14 @@ function save(): void {
         <div :class="['amount-row', { invalid: startingError !== null }]">
           <span class="peso mono">₱</span>
           <input
-            v-model="startingText"
+            type="text"
+            :value="startingText"
             class="amount mono"
             inputmode="decimal"
             placeholder="0.00"
             aria-label="Starting balance"
             :aria-invalid="startingError !== null"
+            @input="onStartingInput"
           />
         </div>
       </label>
@@ -186,25 +305,64 @@ function save(): void {
         <span class="field-label">Credit card details</span>
         <label :class="['row-field', { invalid: limitError !== null }]">
           <span class="row-label">credit limit</span>
-          <span class="row-input mono">₱ <input v-model="limitText" inputmode="decimal" placeholder="0" aria-label="Credit limit" :aria-invalid="limitError !== null" /></span>
+          <span class="row-input mono">₱ <input type="text" :value="limitText" inputmode="decimal" placeholder="0" aria-label="Credit limit" :aria-invalid="limitError !== null" @input="onLimitInput" /></span>
         </label>
         <div class="row-pair">
           <label :class="['row-field', { invalid: statementError !== null }]">
             <span class="row-label">statement</span>
-            <span class="row-input mono"><input v-model="statementText" inputmode="numeric" placeholder="15" aria-label="Statement day" :aria-invalid="statementError !== null" /></span>
+            <span class="row-input mono"><input v-model="statementText" type="text" inputmode="numeric" placeholder="15" aria-label="Statement day" :aria-invalid="statementError !== null" /></span>
           </label>
           <label :class="['row-field', { invalid: dueError !== null }]">
             <span class="row-label">due</span>
-            <span class="row-input mono"><input v-model="dueText" inputmode="numeric" placeholder="5" aria-label="Due day" :aria-invalid="dueError !== null" /></span>
+            <span class="row-input mono"><input v-model="dueText" type="text" inputmode="numeric" placeholder="5" aria-label="Due day" :aria-invalid="dueError !== null" /></span>
           </label>
         </div>
         <label :class="['row-field', { invalid: pointsError !== null }]">
           <span class="row-label">points rate</span>
-          <span class="row-input mono">1 pt / ₱ <input v-model="pointsText" inputmode="decimal" placeholder="25" aria-label="Pesos per point" :aria-invalid="pointsError !== null" /></span>
+          <span class="row-input mono">1 pt / ₱ <input type="text" :value="pointsText" inputmode="decimal" placeholder="25" aria-label="Pesos per point" :aria-invalid="pointsError !== null" @input="onPointsInput" /></span>
         </label>
       </div>
 
-      <p v-if="validationError" class="error" role="alert">{{ validationError }}</p>
+      <p v-if="displayError" class="error" role="alert">{{ displayError }}</p>
+
+      <div v-if="isEdit && !props.account?.archived" class="archive-block">
+        <template v-if="!confirmingArchive">
+          <button
+            type="button"
+            class="archive-btn"
+            :disabled="!canTriggerArchive"
+            @click="startArchive"
+          >
+            Archive account
+          </button>
+          <p v-if="!canArchiveResolved" class="archive-hint">
+            At least one active account is required.
+          </p>
+        </template>
+        <div v-else class="archive-confirm">
+          <p class="archive-confirm-text">
+            Archive {{ props.account?.name }}? Past transactions and statistics stay intact, and it will be hidden from new entries.
+          </p>
+          <div class="archive-confirm-actions">
+            <button
+              type="button"
+              class="archive-cancel"
+              :disabled="isBusy"
+              @click="confirmingArchive = false"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="archive-confirm-btn"
+              :disabled="!canTriggerArchive"
+              @click="confirmArchive"
+            >
+              Confirm archive
+            </button>
+          </div>
+        </div>
+      </div>
 
       <div class="actions">
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
@@ -239,6 +397,9 @@ function save(): void {
   color: var(--color-text);
   font: inherit;
   font-size: 16px;
+}
+.text.invalid {
+  border-color: var(--color-danger);
 }
 .types {
   display: flex;
@@ -404,6 +565,73 @@ function save(): void {
   font-weight: 700;
 }
 .save:disabled {
+  opacity: 0.4;
+}
+.archive-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--divider-subtle);
+  padding-top: 12px;
+}
+.archive-btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  border: 1.5px solid var(--color-danger);
+  color: var(--color-danger);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  align-self: flex-start;
+}
+.archive-btn:disabled {
+  opacity: 0.4;
+}
+.archive-hint {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--color-textDim);
+}
+.archive-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-danger);
+  background: var(--surface-danger-tint);
+}
+.archive-confirm-text {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--color-text);
+}
+.archive-confirm-actions {
+  display: flex;
+  gap: 8px;
+}
+.archive-cancel {
+  flex: 1;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.archive-confirm-btn {
+  flex: 1.5;
+  min-height: 44px;
+  border-radius: var(--radius-pill);
+  background: var(--color-danger);
+  color: #FFFFFF;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+.archive-cancel:disabled,
+.archive-confirm-btn:disabled {
   opacity: 0.4;
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
+import { useThemeStore } from '../stores/theme';
 import BackButton from '../components/BackButton.vue';
 import AccountEditorSheet from '../components/AccountEditorSheet.vue';
-import { essenceShades, essenceVars } from '../theme/essence';
+import { essenceFor, essenceInk, essenceShades, essenceVars } from '../theme/essence';
 import type { Account } from '../db/repositories/types';
 
 const store = useLedgerStore();
+const theme = useThemeStore();
 
 const editing = ref<Account | 'new' | null>(null);
 const saving = ref(false);
+const sheetError = ref<string | null>(null);
 
 const TYPE_LABEL: Record<Account['type'], string> = {
   cash: 'Cash',
@@ -43,12 +46,39 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
+function openEditor(target: Account | 'new'): void {
+  sheetError.value = null;
+  editing.value = target;
+}
+
+function closeEditor(): void {
+  sheetError.value = null;
+  editing.value = null;
+}
+
 async function onSave(account: Account): Promise<void> {
   if (saving.value) return;
   saving.value = true;
+  sheetError.value = null;
   try {
     await store.saveAccount(account);
     editing.value = null;
+  } catch (err) {
+    sheetError.value = err instanceof Error ? err.message : 'Unable to save account.';
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function onArchive(id: string): Promise<void> {
+  if (saving.value) return;
+  saving.value = true;
+  sheetError.value = null;
+  try {
+    await store.archiveAccount(id);
+    editing.value = null;
+  } catch (err) {
+    sheetError.value = err instanceof Error ? err.message : 'Unable to archive account.';
   } finally {
     saving.value = false;
   }
@@ -79,16 +109,23 @@ onMounted(async () => {
       <div v-if="rows.length > 0" class="ui-card-flush">
         <ul class="accounts ui-divider-list">
           <li v-for="a in rows" :key="a.id">
-            <button type="button" class="acct essence" :style="essenceVars(a.essence_color)" @click="editing = a">
+            <button type="button" class="acct essence" :style="essenceVars(a.essence_color)" @click="openEditor(a)">
               <span class="lead">
-                <span class="acct-avatar" aria-hidden="true">{{ initials(a.name) }}</span>
+                <span
+                  class="acct-avatar"
+                  :style="{ color: essenceInk(essenceFor(a.essence_color, theme.resolved)) }"
+                  aria-hidden="true"
+                >{{ initials(a.name) }}</span>
                 <span class="left">
                   <span class="name">{{ a.name }}</span>
                   <span class="meta">{{ TYPE_LABEL[a.type] }}</span>
                 </span>
               </span>
               <span class="right">
-                <span class="balance amount">{{ balanceText(a) }}</span>
+                <span
+                  class="balance amount"
+                  :class="{ negative: (store.accountBalances.get(a.id) ?? 0) < 0 }"
+                >{{ balanceText(a) }}</span>
                 <span class="ladder" aria-hidden="true">
                   <i v-for="(shade, i) in essenceShades(a.essence_color)" :key="i" :style="{ background: shade }"></i>
                 </span>
@@ -101,7 +138,7 @@ onMounted(async () => {
       <p v-else class="empty ui-card">No accounts yet. Add the first one below.</p>
     </section>
 
-    <button type="button" class="new-btn" @click="editing = 'new'">New account</button>
+    <button type="button" class="new-btn" @click="openEditor('new')">New account</button>
 
     <Transition name="sheet">
       <AccountEditorSheet
@@ -109,8 +146,11 @@ onMounted(async () => {
         :key="editing === 'new' ? 'new' : editing.id"
         :account="editing === 'new' ? null : editing"
         :busy="saving"
+        :error="sheetError"
         @save="onSave"
-        @close="editing = null"
+        @archive="onArchive"
+        @clear-error="sheetError = null"
+        @close="closeEditor"
       />
     </Transition>
   </main>
@@ -169,7 +209,6 @@ onMounted(async () => {
   height: 40px;
   border-radius: 50%;
   background: var(--essence);
-  color: #FFFFFF;
   font-size: var(--text-xs);
   font-weight: 800;
   display: inline-flex;
@@ -205,6 +244,10 @@ onMounted(async () => {
 .balance {
   font-size: var(--text-md);
   color: var(--color-text);
+}
+
+.balance.negative {
+  color: var(--color-danger);
 }
 
 .ladder {

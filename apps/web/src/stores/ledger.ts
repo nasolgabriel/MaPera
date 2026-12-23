@@ -3,7 +3,7 @@
 import { defineStore } from 'pinia';
 import { computed, ref, watch } from 'vue';
 import { getDb } from '../db';
-import { createAccountsRepo } from '../db/repositories/accountsRepo';
+import { createAccountsRepo, DUPLICATE_ACCOUNT_ERROR, normalizeAccountName } from '../db/repositories/accountsRepo';
 import { createBudgetsRepo } from '../db/repositories/budgetsRepo';
 import { createCategoriesRepo } from '../db/repositories/categoriesRepo';
 import { createDiscountLogsRepo } from '../db/repositories/discountLogsRepo';
@@ -90,6 +90,19 @@ function advanceRecurring(r: Recurring, tmpl: RecurringTemplate): Recurring {
   };
 }
 
+function hasMissingOrArchivedAccount(
+  tmpl: RecurringTemplate,
+  accountsById: Map<string, Account>,
+): boolean {
+  const from = accountsById.get(tmpl.account_id);
+  if (!from || from.archived) return true;
+  if (tmpl.to_account_id !== null) {
+    const to = accountsById.get(tmpl.to_account_id);
+    if (!to || to.archived) return true;
+  }
+  return false;
+}
+
 const RECENTS_LIMIT = 5; // §6.1 recents = last 5 transactions
 const STATS_WINDOW = 6; // §6.4 trend charts show a rolling 6-month window
 
@@ -125,6 +138,7 @@ export const useLedgerStore = defineStore('ledger', () => {
   const savedItems = ref<SavedItem[]>([]);
   const discountLogs = ref<DiscountLog[]>([]);
   const sweeps = ref<Sweep[]>([]);
+  const allBudgets = ref<Budget[]>([]);
   const liveMonthBudgets = ref<Budget[]>([]);
   const lastMonthBudgets = ref<Budget[]>([]);
   const discountRules: DiscountRule[] = (discountRulesFile as DiscountRuleSet).rules;
@@ -331,24 +345,26 @@ export const useLedgerStore = defineStore('ledger', () => {
   // ── B6 Recurring + dues (§7.5 / §8.5) — all money math via domain/dues ──
 
   /** Dues scheduled in the visible month (§8.5), paid flag from linked transactions. */
-  const duesRows = computed(() => dueThisMonth(recurring.value, transactions.value, month.value));
+  const duesRows = computed(() => dueThisMonth(recurring.value, transactions.value, month.value, accounts.value));
   /** due_this_month total — the stable card figure (never touches E until a due is logged). */
   const duesTotal = computed(() => sumDueRows(duesRows.value));
   /** still_due (§8.5) — Σ of the unpaid rows. */
   const duesStillDue = computed(() => sumUnpaid(duesRows.value));
   /** due_next_month projection + one-line diff note (§8.5). */
-  const duesNextMonth = computed(() => dueNextMonth(recurring.value, month.value));
+  const duesNextMonth = computed(() => dueNextMonth(recurring.value, month.value, accounts.value));
   /** ISO due dates in the visible month — lights the MonthBanner saffron dots. */
   const dueDates = computed(() =>
     duesRows.value.map((r) => `${month.value}-${String(r.dueDay).padStart(2, '0')}`),
   );
   /** Auto-transfer badge per destination savings account (§6.3): {amount, dueDay}. */
   const autoTransferByAccount = computed(() => {
+    const byId = new Map(accounts.value.map((a) => [a.id, a]));
     const map = new Map<string, { amount: number; dueDay: number }>();
     for (const r of recurring.value) {
       if (r.kind !== 'transfer' || !r.auto_post) continue;
       const tmpl = parseRecurringTemplate(r.template);
       if (tmpl === null || tmpl.to_account_id === null) continue;
+      if (hasMissingOrArchivedAccount(tmpl, byId)) continue;
       map.set(tmpl.to_account_id, { amount: tmpl.amount, dueDay: Number(r.next_due.slice(8, 10)) });
     }
     return map;
@@ -419,6 +435,7 @@ export const useLedgerStore = defineStore('ledger', () => {
     const budgetsRepo = createBudgetsRepo(db);
     accounts.value = await createAccountsRepo(db).list();
     categories.value = await createCategoriesRepo(db).list();
+    allBudgets.value = await budgetsRepo.list();
     budgets.value = await budgetsRepo.listByMonth(month.value);
     liveMonthBudgets.value = await budgetsRepo.listByMonth(liveMonth.value);
     presets.value = await createSplitPresetsRepo(db).list();
@@ -507,6 +524,7 @@ export const useLedgerStore = defineStore('ledger', () => {
       if (capMonth === liveMonth.value) liveMonthBudgets.value = updated;
       if (capMonth === shiftMonthKey(liveMonth.value, -1)) lastMonthBudgets.value = updated;
     }
+    allBudgets.value = await repo.list();
   }
 
   /** §7.3 payday split. Amounts come from domain allocateSplit — no math here.
@@ -651,11 +669,44 @@ export const useLedgerStore = defineStore('ledger', () => {
   async function saveAccount(account: Account): Promise<void> {
     const db = await getDb();
     const repo = createAccountsRepo(db);
-    if (await repo.getById(account.id)) {
+    const currentAccounts = await repo.list();
+    const existing = currentAccounts.find((a) => a.id === account.id) ?? null;
+
+    if (!account.archived) {
+      const normalized = normalizeAccountName(account.name);
+      if (
+        normalized !== '' &&
+        currentAccounts.some(
+          (a) => !a.archived && a.id !== account.id && normalizeAccountName(a.name) === normalized,
+        )
+      ) {
+        throw new Error(DUPLICATE_ACCOUNT_ERROR);
+      }
+    } else if (existing && !existing.archived) {
+      const activeCount = currentAccounts.filter((a) => !a.archived).length;
+      if (activeCount <= 1) {
+        throw new Error('Cannot archive the last active account.');
+      }
+    }
+
+    if (existing) {
       await repo.update(account);
     } else {
       await repo.create(account);
     }
+    accounts.value = await repo.list();
+  }
+
+  async function archiveAccount(id: string): Promise<void> {
+    const target = accounts.value.find((a) => a.id === id);
+    if (!target || target.archived) return;
+    const activeCount = accounts.value.filter((a) => !a.archived).length;
+    if (activeCount <= 1) {
+      throw new Error('Cannot archive the last active account.');
+    }
+    const db = await getDb();
+    const repo = createAccountsRepo(db);
+    await repo.update({ ...target, archived: true });
     accounts.value = await repo.list();
   }
 
@@ -723,11 +774,13 @@ export const useLedgerStore = defineStore('ledger', () => {
   async function runRecurring(asOf = today.value): Promise<void> {
     const db = await getDb();
     const repo = createRecurringRepo(db);
+    const accountsById = new Map((await createAccountsRepo(db).list()).map((a) => [a.id, a]));
     let posted = false;
     for (const r of await repo.list()) {
       if (!r.auto_post) continue;
       const tmpl = parseRecurringTemplate(r.template);
       if (tmpl === null) continue;
+      if (hasMissingOrArchivedAccount(tmpl, accountsById)) continue;
       let current = r;
       while (current.next_due <= asOf && !loanExhausted(current)) {
         await postRecurring(current, tmpl);
@@ -749,6 +802,8 @@ export const useLedgerStore = defineStore('ledger', () => {
     if (r === null) return;
     const tmpl = parseRecurringTemplate(r.template);
     if (tmpl === null) return;
+    const accountsById = new Map((await createAccountsRepo(db).list()).map((a) => [a.id, a]));
+    if (hasMissingOrArchivedAccount(tmpl, accountsById)) return;
     await postRecurring(r, tmpl);
     await repo.update(advanceRecurring(r, tmpl));
     recurring.value = await repo.list();
@@ -800,7 +855,7 @@ export const useLedgerStore = defineStore('ledger', () => {
       }
 
       const accountsRepo = createAccountsRepo(db);
-      for (const row of t.accounts) await accountsRepo.create(row);
+      for (const row of t.accounts) await accountsRepo.create(row, { skipUniqueCheck: true });
 
       const categoriesRepo = createCategoriesRepo(db);
       for (const row of t.categories) await categoriesRepo.create(row);
@@ -852,7 +907,7 @@ export const useLedgerStore = defineStore('ledger', () => {
   }
 
   return {
-    accounts, categories, transactions, budgets, liveMonthBudgets, presets, goals, recurring, investmentValues, savedItems, discountLogs, discountRules, discountRulesVersion, sweeps, month, today, liveMonth, recent, monthRecent, hubGauge, loaded,
+    accounts, categories, transactions, budgets, allBudgets, liveMonthBudgets, presets, goals, recurring, investmentValues, savedItems, discountLogs, discountRules, discountRulesVersion, sweeps, month, today, liveMonth, recent, monthRecent, hubGauge, loaded,
     accountBalances, spendSlices, capTotal, budgetDonut, remainingBudget,
     capsByCategory, spentByCappedCategory, usedByCategory, daysLeft, safeSpendToday,
     daySpends, dayCap, monthCells, weekDays, weekTotal, previousWeekTotal, weekChange, weekAverage,
@@ -867,6 +922,6 @@ export const useLedgerStore = defineStore('ledger', () => {
     setCap, applySplit, savePreset, deletePreset,
     addToGoal, saveGoal, deleteGoal, logInvestmentValue, runRecurring, logDue,
     saveSavedItem, deleteSavedItem, recordSavedItemUse, logDiscountedFare, sweepUnderBudget,
-    saveAccount, exportBackupJson, exportTransactionsCsv, restoreBackup,
+    saveAccount, archiveAccount, exportBackupJson, exportTransactionsCsv, restoreBackup,
   };
 });

@@ -2,7 +2,7 @@
 // recurring.template is JSON-as-text (the txn a due posts) — parsed here with JSON.parse + full
 // shape validation, NEVER eval (same rule as domain/split parsePresetBuckets).
 import { daysInMonth } from './calendar';
-import type { Recurring, Transaction } from '../db/repositories/types';
+import type { Account, Recurring, Transaction } from '../db/repositories/types';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -112,18 +112,41 @@ export interface DueRow {
   loanRemaining: number | null;
 }
 
+function hasArchivedAccount(
+  tmpl: RecurringTemplate,
+  byId: Map<string, Account> | null,
+): boolean {
+  if (byId === null) return false;
+  if (byId.get(tmpl.account_id)?.archived === true) return true;
+  if (tmpl.to_account_id !== null && byId.get(tmpl.to_account_id)?.archived === true) return true;
+  return false;
+}
+
+/** True when `accounts` is provided and the recurring template references an archived account. */
+export function referencesArchivedAccount(
+  tmpl: RecurringTemplate,
+  accounts?: Account[],
+): boolean {
+  if (!accounts) return false;
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  return hasArchivedAccount(tmpl, byId);
+}
+
 /**
  * Dues scheduled in `month` (§8.5 due_this_month), one row per non-transfer recurring.
  * Membership = next_due ∈ month OR a linked txn already sits in month (recovers auto-posted
  * rows whose next_due has rolled forward). Transfers are auto-transfers (savings badges), not
  * dues, so they're excluded. Amount comes from the template — a due only hits E once it's
  * actually logged (its one linked txn), so this total never double-counts.
+ * When `accounts` is provided, unlinked dues whose template references an archived account are skipped.
  */
 export function dueThisMonth(
   recurrings: Recurring[],
   transactions: Transaction[],
   month: string,
+  accounts?: Account[],
 ): DueRow[] {
+  const byId = accounts ? new Map(accounts.map((a) => [a.id, a])) : null;
   const rows: DueRow[] = [];
   for (const r of recurrings) {
     if (r.kind === 'transfer') continue;
@@ -133,6 +156,7 @@ export function dueThisMonth(
     const linked = transactions.some(
       (t) => t.recurring_id === r.id && t.date.slice(0, 7) === month,
     );
+    if (!linked && hasArchivedAccount(tmpl, byId)) continue;
     if (!linked && r.kind === 'loan' && r.remaining_payments !== null && r.remaining_payments <= 0) {
       continue;
     }
@@ -173,8 +197,14 @@ export interface NextMonthDues {
  * due_next_month (§8.5): project each recurring's schedule into the month after `month`.
  * Monthly recurs always; loans only while payments remain; customs/annuals only in an
  * anniversary month. The diff note names what changed (a loan ending, an annual landing).
+ * When `accounts` is provided, recurrings whose template references an archived account are skipped.
  */
-export function dueNextMonth(recurrings: Recurring[], month: string): NextMonthDues {
+export function dueNextMonth(
+  recurrings: Recurring[],
+  month: string,
+  accounts?: Account[],
+): NextMonthDues {
+  const byId = accounts ? new Map(accounts.map((a) => [a.id, a])) : null;
   const nextM = addMonth(month, 1);
   let thisTotal = 0;
   let nextTotal = 0;
@@ -185,6 +215,7 @@ export function dueNextMonth(recurrings: Recurring[], month: string): NextMonthD
     if (r.kind === 'transfer') continue;
     const tmpl = parseRecurringTemplate(r.template);
     if (tmpl === null) continue;
+    if (hasArchivedAccount(tmpl, byId)) continue;
     const here = occursInMonth(r, tmpl, month);
     const next = occursInMonth(r, tmpl, nextM);
     if (here) thisTotal += tmpl.amount;
