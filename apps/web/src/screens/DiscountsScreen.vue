@@ -6,6 +6,7 @@ import CategoryIcon from '../components/CategoryIcon.vue';
 import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
 import { isSavingsAccount } from '../domain/stats';
 import { applyDiscount, findRule, ratePercent } from '../domain/discounts';
+import { applyMoneyInputEvent, parseMoneyToCentavos } from '../utils/moneyInput';
 import type { DiscountRole, FareMode } from '../domain/discounts';
 
 const store = useLedgerStore();
@@ -74,17 +75,19 @@ const categoryLabel = computed(() => {
 const rule = computed(() => findRule(store.discountRules, role.value, mode.value));
 
 const baseError = computed(() => {
-  const trimmed = baseText.value.trim().replace(/,/g, '');
-  if (trimmed === '') return null;
-  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid fare amount.';
+  if (baseText.value.trim() === '') return null;
+  return parseMoneyToCentavos(baseText.value, { allowNegative: false }) !== null
+    ? null
+    : 'Enter a valid fare amount.';
 });
 
-const baseCentavos = computed(() => {
-  const trimmed = baseText.value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-});
+const baseCentavos = computed(
+  () => parseMoneyToCentavos(baseText.value, { allowNegative: false }) ?? 0,
+);
+
+function onBaseInput(e: Event): void {
+  baseText.value = applyMoneyInputEvent(e, baseText.value, { allowNegative: false });
+}
 
 const result = computed(() =>
   rule.value === null || baseCentavos.value <= 0 ? null : applyDiscount(baseCentavos.value, rule.value),
@@ -197,11 +200,13 @@ onMounted(async () => {
         <label class="base">
           <span class="peso-mark mono">₱</span>
           <input
-            v-model="baseText"
+            type="text"
+            :value="baseText"
             class="base-input mono"
             inputmode="decimal"
             placeholder="0.00"
             aria-label="Base fare"
+            @input="onBaseInput"
           />
         </label>
         <p v-if="baseError" class="error" role="alert">{{ baseError }}</p>

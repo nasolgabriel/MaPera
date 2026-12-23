@@ -4,6 +4,11 @@ import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
 import BudgetBar from '../components/BudgetBar.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
+import {
+  applyMoneyInputEvent,
+  formatCentavosForInput,
+  parseMoneyToCentavos,
+} from '../utils/moneyInput';
 
 const store = useLedgerStore();
 
@@ -34,24 +39,12 @@ function pesoWhole(centavos: number): string {
   return `${sign}₱ ${Math.floor(Math.abs(centavos) / 100).toLocaleString('en-PH')}`;
 }
 
-function centavosFromText(text: string): number | null {
-  const trimmed = text.trim().replace(/,/g, '');
-  if (trimmed === '') return 0;
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-}
-
-function textFromCentavos(centavos: number): string {
-  return centavos % 100 === 0 ? String(centavos / 100) : (centavos / 100).toFixed(2);
-}
-
 function startEditing(): void {
   validationError.value = null;
   drafts.value = new Map(
     expenseCategories.value.map((c) => {
       const cap = store.capsByCategory.get(c.id);
-      return [c.id, cap === undefined ? '' : textFromCentavos(cap)];
+      return [c.id, cap === undefined ? '' : formatCentavosForInput(cap)];
     }),
   );
   editing.value = true;
@@ -63,7 +56,7 @@ async function saveEdits(): Promise<void> {
   const parsed = new Map<string, number>();
   for (const c of expenseCategories.value) {
     const draft = drafts.value.get(c.id) ?? '';
-    const centavos = centavosFromText(draft);
+    const centavos = parseMoneyToCentavos(draft, { allowNegative: false, emptyAsZero: true });
     if (centavos === null) {
       validationError.value = `Enter a valid peso amount for ${c.name}.`;
       return;
@@ -85,7 +78,8 @@ async function saveEdits(): Promise<void> {
 
 function setDraft(id: string, e: Event): void {
   validationError.value = null;
-  drafts.value.set(id, (e.target as HTMLInputElement).value);
+  const prev = drafts.value.get(id) ?? '';
+  drafts.value.set(id, applyMoneyInputEvent(e, prev, { allowNegative: false }));
 }
 
 onMounted(async () => {
@@ -126,6 +120,7 @@ onMounted(async () => {
             <label class="edit-field mono">
               <span>₱</span>
               <input
+                type="text"
                 inputmode="decimal"
                 :value="drafts.get(c.id) ?? ''"
                 :aria-label="`${c.name} cap`"

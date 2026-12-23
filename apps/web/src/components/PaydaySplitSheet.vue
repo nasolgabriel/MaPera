@@ -7,6 +7,11 @@ import { useLedgerStore } from '../stores/ledger';
 import { allocateSplit, parsePresetBuckets } from '../domain/split';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import {
+  applyMoneyInputEvent,
+  formatCentavosForInput,
+  parseMoneyToCentavos,
+} from '../utils/moneyInput';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { SplitBucket } from '../domain/split';
 import type { Transaction } from '../db/repositories/types';
@@ -75,27 +80,41 @@ function rowAmount(index: number): string {
 }
 
 // ── boundary conversion: typed text ⇄ integer bucket value (bp or centavos) ──
-// Percent → basis points and pesos → centavos are both ×100 at 2-decimal precision,
-// so one converter serves both modes.
-function valueFromText(text: string): number | null {
-  const trimmed = text.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return null;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
+// Percent → basis points and pesos → centavos are both ×100 at 2-decimal precision.
+// Fixed mode (₱) uses comma-formatted currency helpers; percent mode (%) stays plain numeric without commas.
+function percentFromText(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(trimmed)) return null;
+  const [whole = '0', frac = ''] = trimmed.split('.');
+  return parseInt(whole || '0', 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
 }
 
-function textFromValue(value: number): string {
+function textFromPercentValue(value: number): string {
   return value % 100 === 0 ? String(value / 100) : (value / 100).toFixed(2);
 }
 
+function parseRowText(mode: SplitBucket['mode'], text: string): number | null {
+  return mode === 'fixed'
+    ? parseMoneyToCentavos(text, { allowNegative: false })
+    : percentFromText(text);
+}
+
+function formatRowText(mode: SplitBucket['mode'], value: number): string {
+  return mode === 'fixed' ? formatCentavosForInput(value) : textFromPercentValue(value);
+}
+
 function onValueInput(row: Row, e: Event): void {
-  row.text = (e.target as HTMLInputElement).value;
+  if (row.bucket.mode === 'fixed') {
+    row.text = applyMoneyInputEvent(e, row.text, { allowNegative: false });
+  } else {
+    row.text = (e.target as HTMLInputElement).value;
+  }
   const trimmed = row.text.trim();
   if (trimmed === '') {
     row.bucket.value = 0;
     row.invalid = false;
   } else {
-    const value = valueFromText(row.text);
+    const value = parseRowText(row.bucket.mode, row.text);
     if (value !== null) {
       row.bucket.value = value;
       row.invalid = false;
@@ -108,15 +127,22 @@ function onValueInput(row: Row, e: Event): void {
 }
 
 function toggleMode(row: Row): void {
-  row.bucket.mode = row.bucket.mode === 'percent' ? 'fixed' : 'percent';
+  const prevMode = row.bucket.mode;
+  row.bucket.mode = prevMode === 'percent' ? 'fixed' : 'percent';
   const trimmed = row.text.trim();
   if (trimmed === '') {
     row.bucket.value = 0;
     row.invalid = false;
   } else {
-    const value = valueFromText(row.text);
-    row.bucket.value = value ?? 0;
-    row.invalid = value === null;
+    const parsed = parseRowText(prevMode, row.text);
+    if (parsed !== null) {
+      row.bucket.value = parsed;
+      row.invalid = false;
+      row.text = formatRowText(row.bucket.mode, parsed);
+    } else {
+      row.bucket.value = 0;
+      row.invalid = true;
+    }
   }
   activePresetId.value = null;
 }
@@ -177,7 +203,11 @@ function pickPreset(id: string): void {
   const preset = store.presets.find((p) => p.id === id);
   const buckets = preset ? parsePresetBuckets(preset.buckets) : null;
   if (!buckets) return; // malformed preset JSON — ignore rather than crash (§ B6 note style)
-  rows.value = buckets.map((bucket) => ({ bucket, text: textFromValue(bucket.value), invalid: false }));
+  rows.value = buckets.map((bucket) => ({
+    bucket,
+    text: formatRowText(bucket.mode, bucket.value),
+    invalid: false,
+  }));
   activePresetId.value = id;
 }
 
@@ -257,6 +287,7 @@ async function apply(): Promise<void> {
               {{ row.bucket.mode === 'percent' ? '%' : '₱' }}
             </button>
             <input
+              type="text"
               :class="['bucket-value', 'mono', { invalid: row.invalid }]"
               inputmode="decimal"
               :value="row.text"

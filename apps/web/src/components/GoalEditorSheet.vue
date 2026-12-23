@@ -7,6 +7,11 @@ import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
 import { formatDisplayDate } from '../utils/dateFormat';
+import {
+  applyMoneyInputEvent,
+  formatCentavosForInput,
+  parseMoneyToCentavos,
+} from '../utils/moneyInput';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import DatePickerSheet from './DatePickerSheet.vue';
 import type { Goal } from '../db/repositories/types';
@@ -28,7 +33,7 @@ const savingsAccounts = computed(() =>
 );
 
 const name = ref(props.goal?.name ?? '');
-const targetText = ref(props.goal ? centavosToText(props.goal.target_amount) : '');
+const targetText = ref(props.goal ? formatCentavosForInput(props.goal.target_amount) : '');
 const deadline = ref(props.goal?.deadline ?? '');
 const accountId = ref(props.goal?.account_id ?? savingsAccounts.value[0]?.id ?? '');
 
@@ -51,21 +56,19 @@ const deadlineLabel = computed(() =>
 );
 
 const targetError = computed(() => {
-  const trimmed = targetText.value.trim().replace(/,/g, '');
-  if (trimmed === '') return null;
-  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid target amount.';
+  if (targetText.value.trim() === '') return null;
+  return parseMoneyToCentavos(targetText.value, { allowNegative: false }) !== null
+    ? null
+    : 'Enter a valid target amount.';
 });
 
 /** Pesos-as-typed → integer centavos (2-decimal). */
-const targetCentavos = computed(() => {
-  const trimmed = targetText.value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-});
+const targetCentavos = computed(
+  () => parseMoneyToCentavos(targetText.value, { allowNegative: false }) ?? 0,
+);
 
-function centavosToText(c: number): string {
-  return c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2);
+function onTargetInput(e: Event): void {
+  targetText.value = applyMoneyInputEvent(e, targetText.value, { allowNegative: false });
 }
 
 const canSave = computed(
@@ -119,11 +122,13 @@ function save(): void {
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
-            v-model="targetText"
+            type="text"
+            :value="targetText"
             class="amount mono"
             inputmode="decimal"
             placeholder="0.00"
             aria-label="Target amount"
+            @input="onTargetInput"
           />
         </div>
         <p v-if="targetError" class="error" role="alert">{{ targetError }}</p>

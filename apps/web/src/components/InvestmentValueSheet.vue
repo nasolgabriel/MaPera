@@ -4,6 +4,11 @@
 // collects the ₱ figure; store.logInvestmentValue upserts it for the current month.
 import { computed, ref } from 'vue';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import {
+  applyMoneyInputEvent,
+  formatCentavosForInput,
+  parseMoneyToCentavos,
+} from '../utils/moneyInput';
 import type { Account } from '../db/repositories/types';
 
 const props = defineProps<{
@@ -18,22 +23,22 @@ useSheetGuard(() => emit('close')); // hides the hub button while this sheet is 
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 // Prefill with the last logged value so a re-log is a small tweak, not a re-type.
-const amountText = ref(props.current !== null ? (props.current / 100).toFixed(2) : '');
+const amountText = ref(props.current !== null ? formatCentavosForInput(props.current) : '');
 const isBusy = computed(() => props.busy ?? false);
 
 const amountError = computed(() => {
-  const trimmed = amountText.value.trim().replace(/,/g, '');
-  if (trimmed === '') return null;
-  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid peso amount.';
+  if (amountText.value.trim() === '') return null;
+  return parseMoneyToCentavos(amountText.value, { allowNegative: false }) !== null
+    ? null
+    : 'Enter a valid peso amount.';
 });
 
-/** Pesos-as-typed → integer centavos (same 2-decimal converter as AddToGoalSheet). */
-const value = computed(() => {
-  const trimmed = amountText.value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-});
+/** Pesos-as-typed → integer centavos. */
+const value = computed(() => parseMoneyToCentavos(amountText.value, { allowNegative: false }) ?? 0);
+
+function onAmountInput(e: Event): void {
+  amountText.value = applyMoneyInputEvent(e, amountText.value, { allowNegative: false });
+}
 
 const canConfirm = computed(() => !isBusy.value && amountError.value === null && value.value > 0);
 
@@ -54,11 +59,13 @@ function confirm(): void {
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
-            v-model="amountText"
+            type="text"
+            :value="amountText"
             class="amount mono"
             inputmode="decimal"
             placeholder="0.00"
             aria-label="Current market value"
+            @input="onAmountInput"
           />
         </div>
         <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>

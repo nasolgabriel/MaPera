@@ -6,6 +6,7 @@ import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import { applyMoneyInputEvent, parseMoneyToCentavos } from '../utils/moneyInput';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { Goal } from '../db/repositories/types';
 
@@ -39,18 +40,18 @@ const sourceLabel = computed(
 );
 
 const amountError = computed(() => {
-  const trimmed = amountText.value.trim().replace(/,/g, '');
-  if (trimmed === '') return null;
-  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid peso amount.';
+  if (amountText.value.trim() === '') return null;
+  return parseMoneyToCentavos(amountText.value, { allowNegative: false }) !== null
+    ? null
+    : 'Enter a valid peso amount.';
 });
 
-/** Pesos-as-typed → integer centavos (same 2-decimal converter as PaydaySplitSheet). */
-const amount = computed(() => {
-  const trimmed = amountText.value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-});
+/** Pesos-as-typed → integer centavos. */
+const amount = computed(() => parseMoneyToCentavos(amountText.value, { allowNegative: false }) ?? 0);
+
+function onAmountInput(e: Event): void {
+  amountText.value = applyMoneyInputEvent(e, amountText.value, { allowNegative: false });
+}
 
 const canConfirm = computed(
   () => !isBusy.value && amountError.value === null && amount.value > 0 && sourceId.value !== '',
@@ -72,11 +73,13 @@ function confirm(): void {
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
-            v-model="amountText"
+            type="text"
+            :value="amountText"
             class="amount mono"
             inputmode="decimal"
             placeholder="0.00"
             aria-label="Amount to add"
+            @input="onAmountInput"
           />
         </div>
         <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>

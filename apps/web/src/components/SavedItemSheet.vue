@@ -2,6 +2,11 @@
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import {
+  applyMoneyInputEvent,
+  formatCentavosForInput,
+  parseMoneyToCentavos,
+} from '../utils/moneyInput';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { SavedItem } from '../db/repositories/types';
 
@@ -16,7 +21,7 @@ const isBusy = computed(() => props.busy ?? false);
 
 const name = ref(props.item?.name ?? '');
 const description = ref(props.item?.description ?? '');
-const priceText = ref(props.item ? centavosToText(props.item.usual_price) : '');
+const priceText = ref(props.item ? formatCentavosForInput(props.item.usual_price) : '');
 const kind = ref<SavedItem['kind']>(props.item?.kind ?? 'expense');
 const categoryId = ref(props.item?.category_id ?? '');
 
@@ -35,20 +40,18 @@ const categoryLabel = computed(() => {
 });
 
 const priceError = computed(() => {
-  const trimmed = priceText.value.trim().replace(/,/g, '');
-  if (trimmed === '') return null;
-  return /^\d+(\.\d{1,2})?$/.test(trimmed) ? null : 'Enter a valid price.';
+  if (priceText.value.trim() === '') return null;
+  return parseMoneyToCentavos(priceText.value, { allowNegative: false }) !== null
+    ? null
+    : 'Enter a valid price.';
 });
 
-const priceCentavos = computed(() => {
-  const trimmed = priceText.value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return 0;
-  const [whole, frac = ''] = trimmed.split('.');
-  return parseInt(whole!, 10) * 100 + parseInt(frac.padEnd(2, '0') || '0', 10);
-});
+const priceCentavos = computed(
+  () => parseMoneyToCentavos(priceText.value, { allowNegative: false }) ?? 0,
+);
 
-function centavosToText(c: number): string {
-  return c % 100 === 0 ? String(c / 100) : (c / 100).toFixed(2);
+function onPriceInput(e: Event): void {
+  priceText.value = applyMoneyInputEvent(e, priceText.value, { allowNegative: false });
 }
 
 function pickKind(k: SavedItem['kind']): void {
@@ -110,11 +113,13 @@ function save(): void {
         <div class="amount-row">
           <span class="peso mono">₱</span>
           <input
-            v-model="priceText"
+            type="text"
+            :value="priceText"
             class="amount mono"
             inputmode="decimal"
             placeholder="0.00"
             aria-label="Usual price"
+            @input="onPriceInput"
           />
         </div>
         <p v-if="priceError" class="error" role="alert">{{ priceError }}</p>
