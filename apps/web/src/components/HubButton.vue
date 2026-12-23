@@ -69,6 +69,7 @@ const visible = computed(
   () =>
     !sheetOpen.value &&
     !keyboardOpen.value &&
+    !(route.name === 'backup' && route.query.from === 'onboarding') &&
     [
       'budget',
       'savings',
@@ -329,7 +330,7 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <div class="hub-wrap" :class="{ open }">
+    <div class="hub-wrap" data-tour-id="hub" :class="{ open }">
       <button
         class="hub"
         :class="{ open, pressing: pressing && !open }"

@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from './stores/ledger';
 import { useLockStore } from './stores/lock';
+import { useOnboardingStore } from './stores/onboarding';
+import { isDemoSeed } from './onboarding/onboardingSettings';
 import { dismissTopSheet } from './composables/useSheetGuard';
 import { parentRouteFor } from './router/backMap';
+import GuidedTourOverlay from './components/GuidedTourOverlay.vue';
 import HubButton from './components/HubButton.vue';
 import LockOverlay from './components/LockOverlay.vue';
 
@@ -16,6 +19,7 @@ declare global {
 
 const store = useLedgerStore();
 const lock = useLockStore();
+const onboarding = useOnboardingStore();
 const route = useRoute();
 const router = useRouter();
 const transitionName = ref('route-fade');
@@ -45,10 +49,32 @@ const removeRouteGuard = router.beforeEach((to, from) => {
 });
 
 lock.hydrate();
+onboarding.hydrate();
+
+watch(
+  [() => store.loaded, () => lock.locked, () => route.name],
+  ([loaded, locked, routeName]) => {
+    if (!loaded || locked) return;
+    const needsOnboarding = onboarding.evaluateFreshInstall(
+      store.accounts,
+      store.transactions,
+      store.allBudgets,
+      isDemoSeed(),
+    );
+    if (needsOnboarding && routeName === 'budget') {
+      void router.replace('/onboarding');
+    }
+  },
+  { immediate: true },
+);
 
 function handleHardwareBack(): boolean {
   if (lock.locked) return false;
   if (dismissTopSheet()) return true;
+  if (route.name === 'backup' && route.query.from === 'onboarding') {
+    void router.push('/onboarding');
+    return true;
+  }
   const parent = parentRouteFor(route.name);
   if (parent === null) return false;
   void router.push(parent);
@@ -87,6 +113,7 @@ onBeforeUnmount(() => {
       </Transition>
     </RouterView>
     <HubButton />
+    <GuidedTourOverlay />
   </template>
   <Transition name="lock-fade">
     <LockOverlay v-if="lock.locked" />

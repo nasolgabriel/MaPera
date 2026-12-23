@@ -4,10 +4,12 @@ import { RouterLink } from 'vue-router';
 import { exportTextFile } from '../backup/fileTransfer';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import { useLedgerStore } from '../stores/ledger';
+import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
 import type { ThemePreference } from '../theme/tokens';
 
 const store = useLedgerStore();
+const onboarding = useOnboardingStore();
 const theme = useThemeStore();
 const csvNotice = ref<string | null>(null);
 
@@ -155,6 +157,17 @@ async function exportCsv(): Promise<void> {
             <span class="row-copy">
               <span class="row-title">Export CSV</span>
               <span class="row-sub">Download transactions for spreadsheets</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </button>
+
+        <button type="button" class="row" data-tour-id="more-replay" @click="onboarding.startTour()">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="sparkles" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">App guide</span>
+              <span class="row-sub">Replay the 7-stop feature walkthrough</span>
             </span>
           </span>
           <CategoryIcon name="arrow-right" :size="17" class="chevron" />

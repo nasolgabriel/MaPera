@@ -2,16 +2,18 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
+import { useThemeStore } from '../stores/theme';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import GoalRing from '../components/GoalRing.vue';
 import AddToGoalSheet from '../components/AddToGoalSheet.vue';
 import GoalEditorSheet from '../components/GoalEditorSheet.vue';
 import InvestmentValueSheet from '../components/InvestmentValueSheet.vue';
 import { goalFraction, goalToGo } from '../domain/savings';
-import { essenceVars } from '../theme/essence';
+import { essenceFor, essenceInk, essenceVars } from '../theme/essence';
 import type { Account, Goal } from '../db/repositories/types';
 
 const store = useLedgerStore();
+const theme = useThemeStore();
 const router = useRouter();
 
 const TYPE_LABEL: Record<Account['type'], string> = {
@@ -169,7 +171,7 @@ onMounted(async () => {
     <h1 class="title">Savings</h1>
 
     <!-- Division 1: Total Savings Hero -->
-    <section class="hero">
+    <section class="hero" data-tour-id="savings-hero">
       <span class="hero-label">Your total saved</span>
       <span class="hero-amount amount">{{ pesoWhole(store.totalSavedAmount) }}</span>
       <button type="button" class="hero-growth" aria-label="Growth rewards" @click="router.push('/growth')">
@@ -200,7 +202,11 @@ onMounted(async () => {
         >
           <div class="acct-top">
             <div class="acct-lead">
-              <span class="acct-avatar" aria-hidden="true">{{ initials(row.account.name) }}</span>
+              <span
+                class="acct-avatar"
+                :style="{ color: essenceInk(essenceFor(row.account.essence_color, theme.resolved)) }"
+                aria-hidden="true"
+              >{{ initials(row.account.name) }}</span>
               <div class="acct-info">
                 <div class="acct-name">{{ row.account.name }}</div>
                 <div class="acct-type">
@@ -401,7 +407,6 @@ onMounted(async () => {
   height: 40px;
   border-radius: 50%;
   background: var(--essence);
-  color: #FFFFFF;
   font-size: var(--text-xs);
   font-weight: 800;
   display: inline-flex;

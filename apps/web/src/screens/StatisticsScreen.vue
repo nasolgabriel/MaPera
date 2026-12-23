@@ -107,7 +107,7 @@ onMounted(async () => {
               <h2 class="ui-group-title">Savings Growth</h2>
               <span class="ui-group-meta">Is my money growing?</span>
             </div>
-            <div class="ui-card chart-card">
+            <div class="ui-card chart-card" data-tour-id="stats-bars">
               <p class="figure amount">
                 {{ totalSavedText }} <span class="figure-sub">saved now</span>
               </p>

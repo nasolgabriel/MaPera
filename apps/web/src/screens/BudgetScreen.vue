@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
+import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
-import { registerDismiss } from '../composables/useSheetGuard';
+import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import DonutChart from '../components/DonutChart.vue';
 import DuesCard from '../components/DuesCard.vue';
@@ -17,13 +18,32 @@ import type { Account, Transaction } from '../db/repositories/types';
 
 const router = useRouter();
 const store = useLedgerStore();
+const onboarding = useOnboardingStore();
 const theme = useThemeStore();
 
-const SLICE_COLORS_LIGHT = ['#1E3A6E', '#46689C', '#7FA3E0', '#9DB9E7', '#B7C9E8', '#CEDAF0'];
-const SLICE_COLORS_DARK = ['#8AB0EE', '#5C7CB8', '#4A6396', '#3B5480', '#2E3F63', '#24324F'];
+const homeHintDismissed = ref(false);
+const showTourOffer = computed(
+  () =>
+    onboarding.status === 'done' &&
+    onboarding.tourStatus === 'pending' &&
+    !onboarding.tourActive,
+);
+const showHomeHint = computed(
+  () =>
+    store.transactions.length === 0 &&
+    !onboarding.tourActive &&
+    undoTxn.value === null &&
+    !duesOpen.value &&
+    !bannerOpen.value &&
+    !sheetOpen.value &&
+    !homeHintDismissed.value,
+);
+
+const SLICE_COLORS_LIGHT = ['#1E3A6E', '#3E7CB1', '#2B9377', '#D99B16', '#7A5EA8', '#526078'];
+const SLICE_COLORS_DARK = ['#7FA3E0', '#4BB3FD', '#4CC383', '#FFC93E', '#A78BFA', '#93A4BE'];
 const sliceColors = computed(() => (theme.resolved === 'dark' ? SLICE_COLORS_DARK : SLICE_COLORS_LIGHT));
 const uncategorizedColor = computed(() => (theme.resolved === 'dark' ? '#5A6885' : '#94A3B8'));
-const unspentColor = computed(() => (theme.resolved === 'dark' ? '#24324E' : '#E8EDF5'));
+const unspentColor = computed(() => (theme.resolved === 'dark' ? '#23314D' : '#E1E7F0'));
 const UNCAT_KEY = '__uncategorized__';
 
 const TYPE_SHORT: Record<Account['type'], string> = {
@@ -357,7 +377,7 @@ onBeforeUnmount(() => {
   <main class="screen">
     <!-- Sticky Header: Month Switcher + Explicit Caps Action -->
     <header class="top">
-      <div class="month-nav">
+      <div class="month-nav" data-tour-id="month">
         <button class="month-arrow" type="button" aria-label="Previous month" @click="shiftMonth(-1)">‹</button>
         <div class="chip-wrap" @pointerdown.stop>
           <button
@@ -393,8 +413,20 @@ onBeforeUnmount(() => {
       </button>
     </header>
 
+    <!-- Optional Guided Tour Offer Card (post-onboarding, pending tour) -->
+    <section v-if="showTourOffer" class="ui-card tour-offer" aria-label="Quick app guide">
+      <div class="tour-offer-copy">
+        <span class="tour-offer-title">Want a quick 7-stop tour?</span>
+        <span class="tour-offer-sub">See the calendar, donut filters, wallets, Hub, savings, stats, and tools.</span>
+      </div>
+      <div class="tour-offer-actions">
+        <button type="button" class="tour-offer-dismiss" @click="onboarding.skipTour(false)">Not now</button>
+        <button type="button" class="tour-offer-start" @click="onboarding.startTour()">Start tour</button>
+      </div>
+    </section>
+
     <!-- Group 1: Monthly Budget Overview Card -->
-    <section class="ui-card hero-card">
+    <section class="ui-card hero-card" data-tour-id="donut">
       <div class="hero-split">
         <DonutChart :slices="donutSlices" :size="122" :track-color="unspentColor" @select="onSliceSelect">
           <button type="button" class="donut-center" aria-label="Budget caps" @click="router.push('/caps')">
@@ -456,7 +488,7 @@ onBeforeUnmount(() => {
         </button>
       </div>
 
-      <div class="chips-scroll">
+      <div class="chips-scroll" data-tour-id="wallets">
         <component
           :is="a.type === 'credit_card' ? 'button' : 'div'"
           v-for="a in activeAccounts"
@@ -473,7 +505,12 @@ onBeforeUnmount(() => {
           </div>
           <div class="acct-chip-bottom">
             <div class="acct-name">{{ a.name }}</div>
-            <div class="acct-balance mono">{{ accountBalanceText(a.id) }}</div>
+            <div
+              class="acct-balance mono"
+              :class="{ negative: (store.accountBalances.get(a.id) ?? 0) < 0 }"
+            >
+              {{ accountBalanceText(a.id) }}
+            </div>
           </div>
         </component>
       </div>
@@ -574,6 +611,19 @@ onBeforeUnmount(() => {
     <div v-if="undoTxn !== null" class="undo-toast" role="status" aria-live="polite">
       <span class="undo-label">Deleted {{ rowTitle(undoTxn) }}</span>
       <button type="button" class="undo-btn" @click="undoRemove">Undo</button>
+    </div>
+
+    <div v-if="showHomeHint" class="home-hint" role="status">
+      <span class="home-hint-text">Tap to log your first peso</span>
+      <CategoryIcon name="arrow-down" :size="14" :stroke-width="2.2" class="home-hint-arrow" />
+      <button
+        type="button"
+        class="home-hint-dismiss"
+        aria-label="Dismiss hint"
+        @click="homeHintDismissed = true"
+      >
+        <CategoryIcon name="x" :size="14" :stroke-width="2.2" />
+      </button>
     </div>
   </main>
 </template>
@@ -836,16 +886,14 @@ onBeforeUnmount(() => {
   min-width: 128px;
   border-radius: 16px;
   background: var(--surface-card);
+  border: 1px solid var(--color-border);
+  border-left: 3.5px solid var(--essence);
   box-shadow: var(--shadow-card);
   padding: 12px 14px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 10px;
-}
-
-:root[data-theme='dark'] .acct-chip {
-  border: 1px solid var(--color-border);
 }
 
 .acct-chip.card {
@@ -870,8 +918,8 @@ onBeforeUnmount(() => {
 }
 
 .acct-dot {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--essence);
 }
@@ -904,6 +952,10 @@ onBeforeUnmount(() => {
   letter-spacing: -0.02em;
   color: var(--color-text);
   margin-top: 1px;
+}
+
+.acct-balance.negative {
+  color: var(--color-danger);
 }
 
 /* Activity List */
@@ -956,12 +1008,16 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface-icon);
-  color: var(--color-primary);
+  background: var(--surface-danger-tint);
+  color: var(--color-danger);
 }
 
-.txn-badge.transfer,
 .txn-badge.income {
+  background: var(--surface-success-tint);
+  color: var(--color-success);
+}
+
+.txn-badge.transfer {
   background: var(--surface-accent-tint);
   color: var(--color-accentText);
 }
@@ -1002,10 +1058,13 @@ onBeforeUnmount(() => {
   font-size: var(--text-base);
   font-weight: 700;
   letter-spacing: -0.02em;
-  color: var(--color-text);
+  color: var(--color-danger);
 }
 
-.txn-amount.income,
+.txn-amount.income {
+  color: var(--color-success);
+}
+
 .txn-amount.transfer {
   color: var(--color-accentText);
 }
@@ -1056,6 +1115,97 @@ onBeforeUnmount(() => {
   color: #FFC93E;
   font-size: var(--text-sm);
   font-weight: 800;
+}
+
+.tour-offer {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tour-offer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tour-offer-title {
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.tour-offer-sub {
+  font-size: var(--text-sm);
+  color: var(--color-textDim);
+}
+
+.tour-offer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tour-offer-dismiss {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--surface-subtle);
+  color: var(--color-textDim);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.tour-offer-start {
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--color-primary);
+  color: var(--color-onPrimary);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.home-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 39;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 32px);
+  padding: 4px 6px 4px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--hero-bg);
+  border: var(--hero-border);
+  color: #FCFCFD;
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.home-hint-text {
+  line-height: 1.2;
+}
+
+.home-hint-arrow {
+  color: #FFC93E;
+  flex: none;
+}
+
+.home-hint-dismiss {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  color: rgba(252, 252, 253, 0.78);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
