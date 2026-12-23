@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { createSqlJsDriver } from './db/drivers/sqljsDriver'
 import { seed, seedStarterDefaults } from './db/seed'
 import { createAccountsRepo } from './db/repositories/accountsRepo'
@@ -19,6 +21,10 @@ import { SEED_TODAY, pinSeedClock } from './test/seedClock'
 import { useLockStore } from './stores/lock'
 import { useThemeStore } from './stores/theme'
 import { useLedgerStore } from './stores/ledger'
+import { useOnboardingStore } from './stores/onboarding'
+import GuidedTourOverlay from './components/GuidedTourOverlay.vue'
+import { essenceFor, essenceInk } from './theme/essence'
+import budgetScreenRaw from './screens/BudgetScreen.vue?raw'
 
 // Screens call store.load() → getDb() on mount; point it at a fresh in-memory driver
 // so the smoke tests never touch the real jeep-sqlite/jsdom path.
@@ -1003,29 +1009,39 @@ describe('backup and export screen (C3)', () => {
 describe('fresh-install empty states (C4)', () => {
   pinSeedClock()
 
+  afterEach(() => {
+    localStorage.clear()
+  })
+
   it('mounts every route cleanly on starter defaults with zero NaN/undefined errors', async () => {
     dbRef.current = await createSqlJsDriver()
     await seedStarterDefaults(dbRef.current)
+    localStorage.setItem('mapera.onboarding.v1', 'done')
     const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
 
-    const routes = [
-      '/', '/savings', '/growth', '/stats', '/more',
-      '/caps', '/card', '/items', '/accounts', '/discounts', '/lock', '/backup', '/log',
-    ]
-    for (const path of routes) {
-      await router.push(path)
-      await flushPromises()
-      const text = wrapper.text()
-      expect(text).not.toContain('NaN')
-      expect(text).not.toContain('Infinity')
-      expect(text).not.toContain('undefined')
-      expect(text).not.toContain('[object Object]')
-    }
+    try {
+      const routes = [
+        '/', '/savings', '/growth', '/stats', '/more',
+        '/caps', '/card', '/items', '/accounts', '/discounts', '/lock', '/backup', '/log',
+      ]
+      for (const path of routes) {
+        await router.push(path)
+        await flushPromises()
+        const text = wrapper.text()
+        expect(text).not.toContain('NaN')
+        expect(text).not.toContain('Infinity')
+        expect(text).not.toContain('undefined')
+        expect(text).not.toContain('[object Object]')
+      }
 
-    await router.push('/')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Cash')
-    expect(wrapper.text()).toContain('no caps set')
+      await router.push('/')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Cash')
+      expect(wrapper.text()).toContain('no caps set')
+    } finally {
+      wrapper.unmount()
+      localStorage.clear()
+    }
   })
 })
 
@@ -1063,47 +1079,52 @@ describe('UI/UX polish and accessibility', () => {
   it('defaults LogSheet date to store.today, prompts for savings account on starter DB, and deletes on two taps', async () => {
     dbRef.current = await createSqlJsDriver()
     await seedStarterDefaults(dbRef.current)
+    localStorage.setItem('mapera.onboarding.v1', 'done')
     const pinia = createPinia()
     const wrapper = mount(App, { global: { plugins: [pinia, router] } })
-    await router.push('/log')
-    await flushPromises()
+    try {
+      await router.push('/log')
+      await flushPromises()
 
-    expect(wrapper.find('input[type="date"]').exists()).toBe(false)
-    expect(wrapper.find('[aria-label="Date"]').text()).toContain('Jul 14, 2026')
+      expect(wrapper.find('input[type="date"]').exists()).toBe(false)
+      expect(wrapper.find('[aria-label="Date"]').text()).toContain('Jul 14, 2026')
 
-    const savingTab = wrapper.findAll('button').find((b) => b.text().trim() === 'Saving')
-    await savingTab!.trigger('click')
-    await flushPromises()
-    expect(wrapper.text()).toContain('Add a bank, e-wallet, or investment account to log savings.')
+      const savingTab = wrapper.findAll('button').find((b) => b.text().trim() === 'Saving')
+      await savingTab!.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Add a bank, e-wallet, or investment account to log savings.')
 
-    const store = useLedgerStore(pinia)
-    const created = await store.addTransaction({
-      amount: 12000,
-      kind: 'expense',
-      account_id: store.accounts[0]!.id,
-      to_account_id: null,
-      category_id: store.categories.find((c) => c.kind === 'expense')?.id ?? null,
-      date: '2026-07-21',
-      note: 'Two-tap delete item',
-    })
+      const store = useLedgerStore(pinia)
+      const created = await store.addTransaction({
+        amount: 12000,
+        kind: 'expense',
+        account_id: store.accounts[0]!.id,
+        to_account_id: null,
+        category_id: store.categories.find((c) => c.kind === 'expense')?.id ?? null,
+        date: '2026-07-21',
+        note: 'Two-tap delete item',
+      })
 
-    await router.push('/')
-    await flushPromises()
-    await router.push(`/log?txn=${created.id}`)
-    await flushPromises()
+      await router.push('/')
+      await flushPromises()
+      await router.push(`/log?txn=${created.id}`)
+      await flushPromises()
 
-    const delBtn = wrapper.find('.delete-btn')
-    expect(delBtn.text()).toBe('Delete')
-    await delBtn.trigger('click')
-    await flushPromises()
-    expect(wrapper.find('.delete-btn').text()).toBe('Tap again to delete')
-    expect(store.transactions.some((t) => t.id === created.id)).toBe(true)
+      const delBtn = wrapper.find('.delete-btn')
+      expect(delBtn.text()).toBe('Delete')
+      await delBtn.trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.delete-btn').text()).toBe('Tap again to delete')
+      expect(store.transactions.some((t) => t.id === created.id)).toBe(true)
 
-    await wrapper.find('.delete-btn').trigger('click')
-    await flushPromises()
-    expect(store.transactions.some((t) => t.id === created.id)).toBe(false)
-    expect(router.currentRoute.value.path).toBe('/')
-    wrapper.unmount()
+      await wrapper.find('.delete-btn').trigger('click')
+      await flushPromises()
+      expect(store.transactions.some((t) => t.id === created.id)).toBe(false)
+      expect(router.currentRoute.value.path).toBe('/')
+    } finally {
+      wrapper.unmount()
+      localStorage.clear()
+    }
   })
 
   it('shows a Budget recents Undo toast after delete and restores the transaction', async () => {
@@ -1690,5 +1711,1123 @@ describe('M7 UI, pickers & validation regressions', () => {
     await flushPromises()
     expect(wrapper.find('.yearly').text()).toBe('saved ₱ 2.25 with discounts this year')
     wrapper.unmount()
+  })
+})
+
+describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
+  pinSeedClock()
+
+  beforeEach(() => {
+    localStorage.clear()
+    delete document.documentElement.dataset.theme
+  })
+
+  function rgb(hex: string): string {
+    const n = parseInt(hex.slice(1), 16)
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
+  }
+
+  it('BUG-05: blurs AccountEditorSheet Name input on Enter, preserves value, and does not submit', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, {
+      global: { plugins: [createPinia(), router] },
+      attachTo: document.body,
+    })
+    await router.push('/accounts')
+    await flushPromises()
+
+    await wrapper.find('.new-btn').trigger('click')
+    await flushPromises()
+    const sheet = wrapper.find('[role="dialog"][aria-label="New account"]')
+    const nameInput = sheet.find('input[aria-label="Account name"]')
+    expect(nameInput.attributes('type')).toBe('text')
+    expect(nameInput.attributes('enterkeyhint')).toBe('done')
+
+    for (const btn of [...sheet.findAll('.type'), ...sheet.findAll('.swatch')]) {
+      expect(btn.attributes('type')).toBe('button')
+    }
+
+    const inputEl = nameInput.element as HTMLInputElement
+    inputEl.focus()
+    expect(document.activeElement).toBe(inputEl)
+
+    await nameInput.setValue('GoTyme')
+    await nameInput.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+
+    expect(document.activeElement).not.toBe(inputEl)
+    expect(inputEl.value).toBe('GoTyme')
+    expect(wrapper.find('[role="dialog"][aria-label="New account"]').exists()).toBe(true)
+    const rowsBeforeSave = await createAccountsRepo(dbRef.current).list()
+    expect(rowsBeforeSave.some((a) => a.name === 'GoTyme')).toBe(false)
+
+    await sheet.findAll('.type').find((t) => t.text() === 'e-wallet')!.trigger('click')
+    await sheet.findAll('.swatch')[5]!.trigger('click')
+    await sheet.find('.save').trigger('click')
+    await flushPromises()
+
+    const rowsAfterSave = await createAccountsRepo(dbRef.current).list()
+    expect(rowsAfterSave.some((a) => a.name === 'GoTyme' && a.type === 'ewallet')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('BUG-06: blocks normalized duplicate active names, excludes self and archived accounts, and renders pre-seeded duplicates cleanly', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const repo = createAccountsRepo(dbRef.current)
+    await repo.create({
+      id: 'acc-archived',
+      name: 'Old Wallet',
+      type: 'ewallet',
+      starting_balance: 0,
+      essence_color: '#7A3FD0',
+      archived: true,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+    })
+    await repo.create(
+      {
+        id: 'acc-cash-dup',
+        name: 'Cash',
+        type: 'cash',
+        starting_balance: 50000,
+        essence_color: '#E8641B',
+        archived: false,
+        credit_limit: null,
+        statement_day: null,
+        due_day: null,
+        points_rate: null,
+      },
+      { skipUniqueCheck: true },
+    )
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/accounts')
+    await flushPromises()
+
+    // Pre-seeded duplicate accounts render cleanly.
+    expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
+    expect(wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'Cash')).toHaveLength(2)
+
+    // Opening a pre-seeded duplicate shows the inline error, blocks save, and still allows renaming or archiving.
+    const secondCash = wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'Cash')[1]!
+    await secondCash.trigger('click')
+    await flushPromises()
+    let sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    expect(sheet.find('[role="alert"]').text()).toBe('An account with this name already exists.')
+    expect(sheet.find('input[aria-label="Account name"]').classes()).toContain('invalid')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+    expect((sheet.find('.archive-btn').element as HTMLButtonElement).disabled).toBe(false)
+
+    await sheet.find('input[aria-label="Account name"]').setValue('Petty Cash')
+    await flushPromises()
+    expect(sheet.find('[role="alert"]').exists()).toBe(false)
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(false)
+    await sheet.find('.save').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
+    expect(wrapper.text()).toContain('Petty Cash')
+
+    // Editing self with different case/spacing is allowed, while colliding with another active account is blocked.
+    const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
+    await bpiRow.trigger('click')
+    await flushPromises()
+    sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    await sheet.find('input[aria-label="Account name"]').setValue('  bpi  ')
+    await flushPromises()
+    expect(sheet.find('[role="alert"]').exists()).toBe(false)
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(false)
+
+    await sheet.find('input[aria-label="Account name"]').setValue('  petty   CASH ')
+    await flushPromises()
+    expect(sheet.find('[role="alert"]').text()).toBe('An account with this name already exists.')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+    await sheet.find('.cancel').trigger('click')
+    await flushPromises()
+
+    // New account matching an archived account's name is allowed; matching active normalized name is blocked.
+    await wrapper.find('.new-btn').trigger('click')
+    await flushPromises()
+    sheet = wrapper.find('[role="dialog"][aria-label="New account"]')
+    await sheet.find('input[aria-label="Account name"]').setValue('  cAsH ')
+    await flushPromises()
+    expect(sheet.find('[role="alert"]').text()).toBe('An account with this name already exists.')
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(true)
+
+    await sheet.find('input[aria-label="Account name"]').setValue('Old Wallet')
+    await flushPromises()
+    expect(sheet.find('[role="alert"]').exists()).toBe(false)
+    expect((sheet.find('.save').element as HTMLButtonElement).disabled).toBe(false)
+    await sheet.find('.save').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (4)')
+    wrapper.unmount()
+  })
+
+  it('BUG-07: enforces two-step archive confirmation, last-active guard, duplicate-name archive escape, and cross-screen reactivity', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    await createAccountsRepo(dbRef.current).create(
+      {
+        id: 'acc-bpi-dup',
+        name: 'BPI',
+        type: 'bank',
+        starting_balance: 0,
+        essence_color: '#1E3A6E',
+        archived: false,
+        credit_limit: null,
+        statement_day: null,
+        due_day: null,
+        points_rate: null,
+      },
+      { skipUniqueCheck: true },
+    )
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/accounts')
+    await flushPromises()
+    expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
+
+    // Duplicate account can be archived directly even while duplicate name error is displayed.
+    const dupBpi = wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'BPI')[1]!
+    await dupBpi.trigger('click')
+    await flushPromises()
+    let sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    expect(sheet.find('[role="alert"]').text()).toBe('An account with this name already exists.')
+    await sheet.find('.archive-btn').trigger('click')
+    await flushPromises()
+    expect(sheet.find('.archive-confirm-text').text()).toContain('Archive BPI?')
+    await sheet.find('.archive-cancel').trigger('click')
+    await flushPromises()
+    expect(sheet.find('.archive-confirm').exists()).toBe(false)
+
+    await sheet.find('.archive-btn').trigger('click')
+    await sheet.find('.archive-confirm-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (2)')
+
+    // Archive remaining BPI so only Cash remains active.
+    const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
+    await bpiRow.trigger('click')
+    await flushPromises()
+    sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    await sheet.find('.archive-btn').trigger('click')
+    await sheet.find('.archive-confirm-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (1)')
+
+    // Last active account cannot be archived.
+    await wrapper.find('.acct').trigger('click')
+    await flushPromises()
+    sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    expect((sheet.find('.archive-btn').element as HTMLButtonElement).disabled).toBe(true)
+    expect(sheet.find('.archive-hint').text()).toBe('At least one active account is required.')
+    await sheet.find('.cancel').trigger('click')
+    await flushPromises()
+
+    // Dashboard account chips reflect archived BPI immediately while keeping historical Activity intact.
+    await router.push('/')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Your accounts (1)')
+    const chipNames = wrapper.findAll('.acct-chip .acct-name').map((n) => n.text())
+    expect(chipNames).toEqual(['Cash'])
+    expect(wrapper.text()).toContain('July salary')
+    expect(wrapper.text()).toContain('Groceries')
+
+    // LogSheet SelectSheet hides archived BPI from active account pickers.
+    await router.push('/log')
+    await flushPromises()
+    await wrapper.find('[aria-label="Account"]').trigger('click')
+    await flushPromises()
+    const options = wrapper
+      .find('[role="dialog"][aria-label="Account"]')
+      .findAll('.option')
+      .map((o) => o.text())
+    expect(options.some((t) => t.includes('Cash'))).toBe(true)
+    expect(options.some((t) => t.includes('BPI'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('BUG-08: live-formats currency inputs with commas across AccountEditor, Caps, Discounts, and PaydaySplit (fixed vs percent)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+
+    // 1) AccountEditorSheet: text/decimal + live commas + formatted edit prefill
+    await router.push('/accounts')
+    await flushPromises()
+    await wrapper.find('.new-btn').trigger('click')
+    await flushPromises()
+    let sheet = wrapper.find('[role="dialog"][aria-label="New account"]')
+    await sheet.findAll('.type').find((t) => t.text() === 'credit')!.trigger('click')
+
+    const startingInput = sheet.find('input[aria-label="Starting balance"]')
+    const limitInput = sheet.find('input[aria-label="Credit limit"]')
+    const pointsInput = sheet.find('input[aria-label="Pesos per point"]')
+    for (const inp of [startingInput, limitInput, pointsInput]) {
+      expect(inp.attributes('type')).toBe('text')
+      expect(inp.attributes('inputmode')).toBe('decimal')
+    }
+
+    await sheet.find('input[aria-label="Account name"]').setValue('Amex Blue')
+    await startingInput.setValue('-12345.5')
+    await limitInput.setValue('30000')
+    await pointsInput.setValue('1000')
+    expect((startingInput.element as HTMLInputElement).value).toBe('-12,345.5')
+    expect((limitInput.element as HTMLInputElement).value).toBe('30,000')
+    expect((pointsInput.element as HTMLInputElement).value).toBe('1,000')
+    await sheet.find('.save').trigger('click')
+    await flushPromises()
+
+    const amex = (await createAccountsRepo(dbRef.current).list()).find((a) => a.name === 'Amex Blue')!
+    expect(amex).toMatchObject({
+      starting_balance: -1234550,
+      credit_limit: 3000000,
+      points_rate: 100000,
+    })
+
+    await wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'Amex Blue')!.trigger('click')
+    await flushPromises()
+    sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    expect((sheet.find('input[aria-label="Starting balance"]').element as HTMLInputElement).value).toBe('-12,345.50')
+    expect((sheet.find('input[aria-label="Credit limit"]').element as HTMLInputElement).value).toBe('30,000')
+    expect((sheet.find('input[aria-label="Pesos per point"]').element as HTMLInputElement).value).toBe('1,000')
+    await sheet.find('.cancel').trigger('click')
+    await flushPromises()
+
+    // 2) CapsScreen
+    await router.push('/caps')
+    await flushPromises()
+    await wrapper.find('.edit-btn').trigger('click')
+    await flushPromises()
+    const foodCap = wrapper.find('input[aria-label="Food cap"]')
+    expect(foodCap.attributes('type')).toBe('text')
+    expect(foodCap.attributes('inputmode')).toBe('decimal')
+    expect((foodCap.element as HTMLInputElement).value).toBe('10,000')
+    await foodCap.setValue('12500.50')
+    expect((foodCap.element as HTMLInputElement).value).toBe('12,500.50')
+    await wrapper.find('.save-btn').trigger('click')
+    await flushPromises()
+    expect((await createBudgetsRepo(dbRef.current).list()).find((b) => b.category_id === 'cat-food')!.cap_amount).toBe(1250050)
+
+    // 3) DiscountsScreen
+    await router.push('/discounts')
+    await flushPromises()
+    const fareInput = wrapper.find('.base-input')
+    expect(fareInput.attributes('type')).toBe('text')
+    expect(fareInput.attributes('inputmode')).toBe('decimal')
+    await fareInput.setValue('1250')
+    expect((fareInput.element as HTMLInputElement).value).toBe('1,250')
+    expect(wrapper.find('.discounted').text()).toContain('1,000.00')
+
+    // 4) PaydaySplitSheet: percent (%) stays unformatted; fixed (₱) uses commas
+    await router.push('/log')
+    await flushPromises()
+    await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Income')!.trigger('click')
+    for (const d of ['5', '0', '0', '0']) {
+      await wrapper.findAll('.key').find((k) => k.text() === d)!.trigger('click')
+    }
+    await wrapper.find('.save').trigger('click')
+    await flushPromises()
+
+    const split = wrapper.find('[role="dialog"][aria-label="Split this income"]')
+    await split.find('.add-bucket').trigger('click')
+    await flushPromises()
+    const bucketVal = split.find('[aria-label="Bucket 1 value"]')
+    expect(bucketVal.attributes('type')).toBe('text')
+    expect(bucketVal.attributes('inputmode')).toBe('decimal')
+
+    await bucketVal.setValue('1000')
+    expect((bucketVal.element as HTMLInputElement).value).toBe('1000')
+
+    await split.find('[aria-label="Bucket 1 mode"]').trigger('click')
+    await flushPromises()
+    expect(split.find('[aria-label="Bucket 1 mode"]').text().trim()).toBe('₱')
+    expect((bucketVal.element as HTMLInputElement).value).toBe('1,000')
+
+    await bucketVal.setValue('2500.75')
+    expect((bucketVal.element as HTMLInputElement).value).toBe('2,500.75')
+    wrapper.unmount()
+  })
+
+  it('BUG-08: live-formats currency inputs on GoalEditorSheet, AddToGoalSheet, InvestmentValueSheet, and SavedItemSheet', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    await createGoalsRepo(dbRef.current).create({
+      id: 'goal-laptop',
+      name: 'Laptop fund',
+      target_amount: 3000000,
+      deadline: null,
+      account_id: 'acc-bank',
+      saved_amount: 1140000,
+    })
+    await createAccountsRepo(dbRef.current).create({
+      id: 'acc-mp2',
+      name: 'MP2 Pag-IBIG',
+      type: 'investment',
+      starting_balance: 1200000,
+      essence_color: '#7A3FD0',
+      archived: false,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+    })
+    await createInvestmentValuesRepo(dbRef.current).create({
+      id: 'iv-07',
+      account_id: 'acc-mp2',
+      month: '2026-07',
+      value: 1320000,
+    })
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/savings')
+    await flushPromises()
+
+    // GoalEditorSheet
+    await wrapper.find('.goal-main').trigger('click')
+    await flushPromises()
+    const goalTarget = wrapper.find('[role="dialog"][aria-label="Edit goal"] input[aria-label="Target amount"]')
+    expect(goalTarget.attributes('type')).toBe('text')
+    expect(goalTarget.attributes('inputmode')).toBe('decimal')
+    expect((goalTarget.element as HTMLInputElement).value).toBe('30,000')
+    await goalTarget.setValue('45000')
+    expect((goalTarget.element as HTMLInputElement).value).toBe('45,000')
+    await wrapper.find('[role="dialog"][aria-label="Edit goal"] .cancel').trigger('click')
+    await flushPromises()
+
+    // AddToGoalSheet
+    await wrapper.find('.goal-add').trigger('click')
+    await flushPromises()
+    const addAmount = wrapper.find('[role="dialog"][aria-label="Add to Laptop fund"] input[aria-label="Amount to add"]')
+    expect(addAmount.attributes('type')).toBe('text')
+    expect(addAmount.attributes('inputmode')).toBe('decimal')
+    await addAmount.setValue('2500')
+    expect((addAmount.element as HTMLInputElement).value).toBe('2,500')
+    await wrapper.find('[role="dialog"][aria-label="Add to Laptop fund"] .cancel').trigger('click')
+    await flushPromises()
+
+    // InvestmentValueSheet
+    await wrapper.find('.log-value').trigger('click')
+    await flushPromises()
+    const invInput = wrapper.find('[role="dialog"][aria-label="Log value for MP2 Pag-IBIG"] input[aria-label="Current market value"]')
+    expect(invInput.attributes('type')).toBe('text')
+    expect(invInput.attributes('inputmode')).toBe('decimal')
+    expect((invInput.element as HTMLInputElement).value).toBe('13,200')
+    await invInput.setValue('15000.5')
+    expect((invInput.element as HTMLInputElement).value).toBe('15,000.5')
+    await wrapper.find('[role="dialog"][aria-label="Log value for MP2 Pag-IBIG"] .cancel').trigger('click')
+    await flushPromises()
+
+    // SavedItemSheet
+    await router.push('/items')
+    await flushPromises()
+    await wrapper.findAll('.item').find((i) => i.text().includes('Ligo Sardines'))!.trigger('click')
+    await flushPromises()
+    const priceInput = wrapper.find('[role="dialog"][aria-label="Edit saved item"] input[aria-label="Usual price"]')
+    expect(priceInput.attributes('type')).toBe('text')
+    expect(priceInput.attributes('inputmode')).toBe('decimal')
+    expect((priceInput.element as HTMLInputElement).value).toBe('26')
+    await priceInput.setValue('1200')
+    expect((priceInput.element as HTMLInputElement).value).toBe('1,200')
+    wrapper.unmount()
+  })
+
+  it('DESIGN-01: renders Subtle Stripe chips, negative balance classes, Activity semantics, Light/Dark donut palettes, and essenceInk avatars', async () => {
+    expect(budgetScreenRaw).toContain('border-left: 3.5px solid var(--essence);')
+    expect(budgetScreenRaw).toMatch(/\.acct-chip\.alert\s*\{[\s\S]*border:\s*1\.5px solid var\(--color-danger\)/)
+
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const accounts = createAccountsRepo(dbRef.current)
+    const txns = createTransactionsRepo(dbRef.current)
+
+    await accounts.create({
+      id: 'acc-saffron',
+      name: 'Saffron Save',
+      type: 'bank',
+      starting_balance: 100000,
+      essence_color: '#F6B51E',
+      archived: false,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+    })
+    await accounts.create({
+      id: 'acc-rcbc',
+      name: 'RCBC Flex',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#B3282D',
+      archived: false,
+      credit_limit: 3000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: 2500,
+    })
+    await txns.create({
+      id: 'txn-card-unpaid',
+      amount: 489000,
+      kind: 'expense',
+      account_id: 'acc-rcbc',
+      to_account_id: null,
+      category_id: null,
+      date: '2026-06-10',
+      note: 'June card bill',
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+    await txns.create({
+      id: 'txn-transfer-1',
+      amount: 100000,
+      kind: 'transfer',
+      account_id: 'acc-cash',
+      to_account_id: 'acc-bank',
+      category_id: null,
+      date: '2026-07-12',
+      note: 'Top up BPI',
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+
+    const pinia = createPinia()
+    const themeStore = useThemeStore(pinia)
+    themeStore.setPreference('light')
+
+    const wrapper = mount(App, { global: { plugins: [pinia, router] } })
+    await router.push('/')
+    await flushPromises()
+
+    // Account chips: Subtle Stripe .essence, .alert override, and .negative balance
+    const cashChip = wrapper.findAll('.acct-chip').find((c) => c.text().includes('Cash'))!
+    const bpiChip = wrapper.findAll('.acct-chip').find((c) => c.text().includes('BPI'))!
+    const cardChip = wrapper.findAll('.acct-chip').find((c) => c.text().includes('RCBC Flex'))!
+    expect(cashChip.classes()).toContain('essence')
+    expect(cashChip.find('.acct-dot').exists()).toBe(true)
+    expect(cashChip.find('.acct-balance').classes()).toContain('negative')
+    expect(bpiChip.find('.acct-balance').classes()).not.toContain('negative')
+    expect(cardChip.classes()).toContain('alert')
+
+    // Activity Income / Expense / Transfer semantic classes
+    const txnRows = wrapper.findAll('.txn')
+    const incomeRow = txnRows.find((r) => r.text().includes('July salary'))!
+    const expenseRow = txnRows.find((r) => r.text().includes('Groceries'))!
+    const transferRow = txnRows.find((r) => r.text().includes('Top up BPI'))!
+
+    expect(incomeRow.find('.txn-badge').classes()).toContain('income')
+    expect(incomeRow.find('.txn-amount').classes()).toContain('income')
+    expect(expenseRow.find('.txn-badge').classes()).not.toContain('income')
+    expect(expenseRow.find('.txn-badge').classes()).not.toContain('transfer')
+    expect(expenseRow.find('.txn-amount').classes()).not.toContain('income')
+    expect(expenseRow.find('.txn-amount').classes()).not.toContain('transfer')
+    expect(transferRow.find('.txn-badge').classes()).toContain('transfer')
+    expect(transferRow.find('.txn-amount').classes()).toContain('transfer')
+
+    // Light donut palette + track
+    const lightFills = wrapper.findAll('.donut svg path.slice').map((p) => p.attributes('fill'))
+    expect(lightFills).toEqual(['#1E3A6E', '#3E7CB1'])
+    expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('#E1E7F0')
+
+    // Switch to Dark mode -> donut palette + track update
+    themeStore.setPreference('dark')
+    await flushPromises()
+    const darkFills = wrapper.findAll('.donut svg path.slice').map((p) => p.attributes('fill'))
+    expect(darkFills).toEqual(['#7FA3E0', '#4BB3FD'])
+    expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('#23314D')
+
+    // AccountsScreen: .negative balance + luminance-aware .acct-avatar ink in Dark & Light
+    await router.push('/accounts')
+    await flushPromises()
+    const cashRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'Cash')!
+    const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
+    const saffronRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'Saffron Save')!
+
+    expect(cashRow.find('.balance').classes()).toContain('negative')
+    expect(bpiRow.find('.balance').classes()).not.toContain('negative')
+
+    expect(cashRow.find('.acct-avatar').attributes('style')).toContain(
+      rgb(essenceInk(essenceFor('#1E3A6E', 'dark'))),
+    )
+    expect(saffronRow.find('.acct-avatar').attributes('style')).toContain(
+      rgb(essenceInk(essenceFor('#F6B51E', 'dark'))),
+    )
+    expect(saffronRow.find('.acct-avatar').attributes('style')).toContain(rgb('#141E35'))
+
+    themeStore.setPreference('light')
+    await flushPromises()
+    expect(cashRow.find('.acct-avatar').attributes('style')).toContain(rgb('#FFFFFF'))
+    expect(saffronRow.find('.acct-avatar').attributes('style')).toContain(rgb('#141E35'))
+
+    // SavingsScreen: luminance-aware .acct-avatar ink
+    await router.push('/savings')
+    await flushPromises()
+    const savingsSaffron = wrapper.findAll('.acct').find((a) => a.find('.acct-name').text() === 'Saffron Save')!
+    const savingsBpi = wrapper.findAll('.acct').find((a) => a.find('.acct-name').text() === 'BPI')!
+    expect(savingsSaffron.find('.acct-avatar').attributes('style')).toContain(rgb('#141E35'))
+    expect(savingsBpi.find('.acct-avatar').attributes('style')).toContain(rgb('#FFFFFF'))
+
+    wrapper.unmount()
+  })
+})
+
+describe('onboarding & guided tour', () => {
+  pinSeedClock()
+
+  let activeWrapper: ReturnType<typeof mount> | null = null
+  let activePinia: ReturnType<typeof createPinia> | null = null
+
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    if (activePinia) {
+      useOnboardingStore(activePinia).dismissToast()
+    }
+    activeWrapper?.unmount()
+    activeWrapper = null
+    activePinia = null
+    localStorage.clear()
+  })
+
+  async function mountFreshApp(seedFn: (db: SqlDriver) => Promise<void> = seedStarterDefaults) {
+    dbRef.current = await createSqlJsDriver()
+    await seedFn(dbRef.current)
+    await router.push('/')
+    await router.isReady()
+    const pinia = createPinia()
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router] },
+      attachTo: document.body,
+    })
+    activePinia = pinia
+    activeWrapper = wrapper
+    await flushPromises()
+    return { wrapper, pinia }
+  }
+
+  async function advanceToStep2(wrapper: ReturnType<typeof mount>): Promise<void> {
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('onboarding'))
+    await flushPromises()
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 2 of 5')
+  }
+
+  async function advanceToStep3(wrapper: ReturnType<typeof mount>): Promise<void> {
+    await advanceToStep2(wrapper)
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 3 of 5')
+  }
+
+  it('redirects fresh installs from / to /onboarding and hides HubButton', async () => {
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('onboarding'))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Welcome to MaPera')
+    expect(wrapper.find('.hub').exists()).toBe(false)
+  })
+
+  it('keeps upgraders and ?seed=demo on / and auto-persists done flags', async () => {
+    const { wrapper: upgraderWrapper } = await mountFreshApp(seed)
+    expect(router.currentRoute.value.name).toBe('budget')
+    expect(upgraderWrapper.text()).toContain('Activity')
+    expect(localStorage.getItem('mapera.onboarding.v1')).toBe('done')
+    expect(localStorage.getItem('mapera.tour.v1')).toBe('done')
+
+    upgraderWrapper.unmount()
+    activeWrapper = null
+    activePinia = null
+    localStorage.clear()
+
+    const originalHref = window.location.href
+    window.history.replaceState(null, '', '/?seed=demo')
+    try {
+      const { wrapper: demoWrapper } = await mountFreshApp(seedStarterDefaults)
+      expect(router.currentRoute.value.name).toBe('budget')
+      expect(demoWrapper.find('.hub').exists()).toBe(true)
+      expect(localStorage.getItem('mapera.onboarding.v1')).toBe('done')
+      expect(localStorage.getItem('mapera.tour.v1')).toBe('done')
+    } finally {
+      window.history.replaceState(null, '', originalHref)
+    }
+  })
+
+  it('toggles presets, validates duplicates, adds custom wallets, and persists starting balances in centavos', async () => {
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep2(wrapper)
+
+    const mayaChip = wrapper.findAll('.preset-chip').find((c) => c.text().includes('Maya'))!
+    await mayaChip.trigger('click')
+    await flushPromises()
+    expect(mayaChip.attributes('aria-pressed')).toBe('true')
+
+    await wrapper.find('.custom-trigger').trigger('click')
+    await flushPromises()
+    const customName = wrapper.find('input[aria-label="Custom wallet name"]')
+
+    // Duplicate preset/existing wallet name is rejected inline.
+    await customName.setValue('  maya  ')
+    await wrapper.find('.composer-add').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.custom-composer [role="alert"]').text()).toContain('already exists')
+
+    await customName.setValue('Seabank')
+    await wrapper.findAll('.type-pill').find((t) => t.text() === 'E-wallet')!.trigger('click')
+    await wrapper.find('.swatch[aria-label="Pick color #E8641B"]').trigger('click')
+    await wrapper.find('.composer-add').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.custom-composer').exists()).toBe(false)
+
+    await wrapper.find('input[aria-label="Cash starting balance"]').setValue('1500')
+    await wrapper.find('input[aria-label="Maya starting balance"]').setValue('2500')
+    await wrapper.find('input[aria-label="Seabank starting balance"]').setValue('500')
+    await flushPromises()
+
+    const continueBtn = wrapper.find('.btn-primary')
+    expect(continueBtn.text()).toBe('Continue with 3 wallets')
+    await continueBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 3 of 5')
+
+    const accounts = await createAccountsRepo(dbRef.current!).list()
+    expect(accounts.find((a) => a.id === 'acc-cash')).toMatchObject({
+      name: 'Cash',
+      starting_balance: 150000,
+      archived: false,
+    })
+    expect(accounts.find((a) => a.id === 'acc-maya')).toMatchObject({
+      name: 'Maya',
+      type: 'ewallet',
+      starting_balance: 250000,
+      archived: false,
+    })
+    expect(accounts.find((a) => a.name === 'Seabank')).toMatchObject({
+      name: 'Seabank',
+      type: 'ewallet',
+      essence_color: '#E8641B',
+      starting_balance: 50000,
+      archived: false,
+    })
+
+    // Back-navigation reconciliation: deselecting Maya & removing Seabank archives both on re-continue.
+    await wrapper.find('.chrome-back').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 2 of 5')
+    await wrapper.findAll('.preset-chip').find((c) => c.text().includes('Maya'))!.trigger('click')
+    await wrapper.find('.remove-wallet-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.btn-primary').text()).toBe('Continue with 1 wallet')
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 3 of 5')
+
+    const reconciledAccounts = await createAccountsRepo(dbRef.current!).list()
+    expect(reconciledAccounts.find((a) => a.id === 'acc-cash')?.archived).toBe(false)
+    expect(reconciledAccounts.find((a) => a.id === 'acc-maya')?.archived).toBe(true)
+    expect(reconciledAccounts.find((a) => a.name === 'Seabank')?.archived).toBe(true)
+  })
+
+  it('persists Quick 50/30/20 caps, By-category custom caps, and clears caps on Back/Skip', async () => {
+    const { wrapper, pinia } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep3(wrapper)
+    const store = useLedgerStore(pinia)
+
+    // Quick total 15,000 -> 50/30/20 split for store.liveMonth.
+    await wrapper.find('input[aria-label="Monthly budget total"]').setValue('15000')
+    await flushPromises()
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 4 of 5')
+
+    let budgets = await createBudgetsRepo(dbRef.current!).list()
+    expect(budgets.find((b) => b.category_id === 'cat-food')).toMatchObject({
+      month: store.liveMonth,
+      cap_amount: 750000,
+    })
+    expect(budgets.find((b) => b.category_id === 'cat-bills')).toMatchObject({
+      month: store.liveMonth,
+      cap_amount: 450000,
+    })
+    expect(budgets.find((b) => b.category_id === 'cat-shopping')).toMatchObject({
+      month: store.liveMonth,
+      cap_amount: 300000,
+    })
+
+    // Back to Step 3 -> switch to By category -> custom caps including Transport.
+    await wrapper.find('.chrome-back').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button[role="tab"]').find((t) => t.text() === 'By category')!.trigger('click')
+    await flushPromises()
+
+    await wrapper.find('input[aria-label="Food cap"]').setValue('6000')
+    await wrapper.find('input[aria-label="Transport cap"]').setValue('1500')
+    await wrapper.find('input[aria-label="Bills cap"]').setValue('2000')
+    await wrapper.find('input[aria-label="Shopping cap"]').setValue('')
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 4 of 5')
+
+    budgets = await createBudgetsRepo(dbRef.current!).list()
+    expect(budgets.find((b) => b.category_id === 'cat-food')?.cap_amount).toBe(600000)
+    expect(budgets.find((b) => b.category_id === 'cat-transport')?.cap_amount).toBe(150000)
+    expect(budgets.find((b) => b.category_id === 'cat-bills')?.cap_amount).toBe(200000)
+    expect(budgets.find((b) => b.category_id === 'cat-shopping')).toBeUndefined()
+
+    // Back to Step 3 -> switching back to Quick total clears Transport cap not in 50/30/20.
+    await wrapper.find('.chrome-back').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('button[role="tab"]').find((t) => t.text() === 'Quick total')!.trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    budgets = await createBudgetsRepo(dbRef.current!).list()
+    expect(budgets.find((b) => b.category_id === 'cat-transport')).toBeUndefined()
+    expect(budgets.find((b) => b.category_id === 'cat-food')?.cap_amount).toBe(750000)
+    expect(budgets.find((b) => b.category_id === 'cat-bills')?.cap_amount).toBe(450000)
+    expect(budgets.find((b) => b.category_id === 'cat-shopping')?.cap_amount).toBe(300000)
+
+    // Back to Step 3 -> Skip clears all session caps and advances to Step 4.
+    await wrapper.find('.chrome-back').trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-secondary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 4 of 5')
+    expect(await createBudgetsRepo(dbRef.current!).list()).toHaveLength(0)
+  })
+
+  it('practices Hub gestures on Step 4, completes Step 5 with tour offer, and persists Skip across remounts', async () => {
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep3(wrapper)
+    await wrapper.find('.btn-secondary').trigger('click')
+    await flushPromises()
+
+    // Step 4 Hub practice.
+    expect(wrapper.find('.step-label').text()).toBe('Step 4 of 5')
+    expect(wrapper.find('.btn-primary').text()).toBe('Continue')
+    expect(wrapper.findAll('.check-badge.done')).toHaveLength(0)
+
+    await wrapper.findAll('.fallback-btn').find((b) => b.text() === 'Simulate tap')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.check-badge.done')).toHaveLength(1)
+    expect(wrapper.find('.coach-pill').text()).toContain('Log Entry opened!')
+
+    await wrapper.findAll('.fallback-btn').find((b) => b.text() === 'Simulate hold')!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.check-badge.done')).toHaveLength(2)
+    expect(wrapper.findAll('.hub-arc-chip.open')).toHaveLength(4)
+    expect(wrapper.find('.coach-pill').text()).toBe("You've got the Hub!")
+    expect(wrapper.find('.btn-primary').text()).toBe('Nice — continue')
+
+    // Step 5 completion -> navigates to / and offers tour.
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 5 of 5')
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('budget'))
+    expect(localStorage.getItem('mapera.onboarding.v1')).toBe('done')
+    expect(localStorage.getItem('mapera.tour.v1')).toBeNull()
+    expect(wrapper.find('.tour-offer').exists()).toBe(true)
+
+    // Skip persistence across remount.
+    wrapper.unmount()
+    activeWrapper = null
+    activePinia = null
+    localStorage.clear()
+
+    const { wrapper: skipWrapper } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep2(skipWrapper)
+    await skipWrapper.find('.chrome-skip').trigger('click')
+    await flushPromises()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('budget'))
+    expect(localStorage.getItem('mapera.onboarding.v1')).toBe('skipped')
+    expect(skipWrapper.find('.tour-offer').exists()).toBe(false)
+
+    skipWrapper.unmount()
+    activeWrapper = null
+    activePinia = null
+
+    await router.push('/')
+    await router.isReady()
+    const remountPinia = createPinia()
+    const remountWrapper = mount(App, {
+      global: { plugins: [remountPinia, router] },
+      attachTo: document.body,
+    })
+    activePinia = remountPinia
+    activeWrapper = remountWrapper
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('budget')
+    expect(remountWrapper.text()).toContain('Activity')
+  })
+
+  it('supports backup restore from onboarding and returns to /onboarding on Back', async () => {
+    const seedDriver = await createSqlJsDriver()
+    await seed(seedDriver)
+    dbRef.current = seedDriver
+    const exportPinia = createPinia()
+    const exportStore = useLedgerStore(exportPinia)
+    await exportStore.load()
+    const backupJson = await exportStore.exportBackupJson()
+
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('onboarding'))
+    await flushPromises()
+
+    await wrapper.find('.restore-link').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/backup?from=onboarding'))
+    await flushPromises()
+    expect(wrapper.find('.hub').exists()).toBe(false)
+
+    const backBtn = wrapper.find('[aria-label="Back to Onboarding"]')
+    expect(backBtn.exists()).toBe(true)
+    await backBtn.trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('onboarding'))
+    await flushPromises()
+
+    await wrapper.find('.restore-link').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.fullPath).toBe('/backup?from=onboarding'))
+    await flushPromises()
+
+    const fileInput = wrapper.find('input.file-input')
+    const file = new File([backupJson], 'mapera-backup.json', { type: 'application/json' })
+    Object.defineProperty(fileInput.element, 'files', { value: [file], configurable: true })
+    await fileInput.trigger('change')
+    await vi.waitFor(() => expect(wrapper.find('.summary').exists()).toBe(true))
+
+    await wrapper.find('button.danger').trigger('click')
+    await flushPromises()
+
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('budget'))
+    expect(localStorage.getItem('mapera.onboarding.v1')).toBe('done')
+    expect(localStorage.getItem('mapera.tour.v1')).toBe('done')
+    expect(wrapper.text()).toContain('July salary')
+  })
+
+  it('steps back from Step 3 to Step 2 on hardware back without exiting onboarding', async () => {
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep3(wrapper)
+
+    const handled = (window as Window & { __maperaHandleBack?: () => boolean }).__maperaHandleBack?.()
+    await flushPromises()
+
+    expect(handled).toBe(true)
+    expect(router.currentRoute.value.name).toBe('onboarding')
+    expect(wrapper.find('.step-label').text()).toBe('Step 2 of 5')
+  })
+
+  it('walks all 7 guided tour stops across screens, supports Skip tour, and replays from More → App guide', async () => {
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep3(wrapper)
+    await wrapper.find('.btn-secondary').trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('budget'))
+
+    await wrapper.find('.tour-offer-start').trigger('click')
+    await flushPromises()
+
+    const expectedStops: Array<{ index: number; route: string; tourId: string }> = [
+      { index: 1, route: '/', tourId: 'month' },
+      { index: 2, route: '/', tourId: 'donut' },
+      { index: 3, route: '/', tourId: 'wallets' },
+      { index: 4, route: '/', tourId: 'hub' },
+      { index: 5, route: '/savings', tourId: 'savings-hero' },
+      { index: 6, route: '/stats', tourId: 'stats-bars' },
+      { index: 7, route: '/more', tourId: 'more-replay' },
+    ]
+
+    for (let i = 0; i < expectedStops.length; i += 1) {
+      const stop = expectedStops[i]!
+      await vi.waitFor(() => {
+        expect(router.currentRoute.value.path).toBe(stop.route)
+        expect(wrapper.find('.coach-kicker').text()).toContain(`Guide ${stop.index} of 7`)
+        expect(document.querySelector(`[data-tour-id="${stop.tourId}"]`)).not.toBeNull()
+      })
+      const nextBtn = wrapper.find('.coach-next')
+      expect(nextBtn.text()).toBe(i === expectedStops.length - 1 ? 'Done' : 'Next')
+      await nextBtn.trigger('click')
+      await flushPromises()
+    }
+
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
+    expect(wrapper.find('.tour-overlay').exists()).toBe(false)
+    expect(localStorage.getItem('mapera.tour.v1')).toBe('done')
+    expect(wrapper.find('.tour-toast').text()).toContain('Tour finished · Replay anytime in More → App guide')
+
+    // Replay from More → App guide and verify Skip tour.
+    await router.push('/more')
+    await flushPromises()
+    await wrapper.find('[data-tour-id="more-replay"]').trigger('click')
+    await flushPromises()
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.tour-overlay').exists()).toBe(true)
+      expect(router.currentRoute.value.path).toBe('/')
+      expect(wrapper.find('.coach-kicker').text()).toContain('Guide 1 of 7')
+    })
+
+    await wrapper.find('.coach-skip').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.tour-overlay').exists()).toBe(false)
+    expect(localStorage.getItem('mapera.tour.v1')).toBe('skipped')
+    expect(wrapper.find('.tour-toast').text()).toContain('Guide skipped · Replay anytime in More → App guide')
+  })
+
+  it('keeps direct /log launch on /log with starter DB and clean localStorage, while / redirects to /onboarding', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seedStarterDefaults(dbRef.current)
+    await router.push('/log')
+    await router.isReady()
+    const pinia = createPinia()
+    const wrapper = mount(App, {
+      global: { plugins: [pinia, router] },
+      attachTo: document.body,
+    })
+    activePinia = pinia
+    activeWrapper = wrapper
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('log')
+    expect(wrapper.find('[aria-label="Date"]').exists()).toBe(true)
+
+    await router.push('/')
+    await flushPromises()
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('onboarding'))
+  })
+
+  it('dismisses active tour when navigating externally mid-tour (e.g. browser Back / route push)', async () => {
+    const { wrapper, pinia } = await mountFreshApp(seed)
+    const onboarding = useOnboardingStore(pinia)
+    onboarding.startTour()
+    await flushPromises()
+
+    for (let i = 0; i < 4; i += 1) {
+      await wrapper.find('.coach-next').trigger('click')
+      await flushPromises()
+    }
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.path).toBe('/savings')
+      expect(wrapper.find('.coach-kicker').text()).toContain('Guide 5 of 7')
+    })
+
+    await router.push('/')
+    await flushPromises()
+    expect(onboarding.tourActive).toBe(false)
+    expect(onboarding.tourStatus).toBe('skipped')
+    expect(localStorage.getItem('mapera.tour.v1')).toBe('skipped')
+  })
+
+  it('cancels pending rAF callbacks when unmounted mid-tour route transition', async () => {
+    const localRouter = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: { template: '<div data-tour-id="hub"></div>' } },
+        {
+          path: '/savings',
+          component: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 15))
+            return { template: '<div data-tour-id="savings-hero"></div>' }
+          },
+        },
+        { path: '/stats', component: { template: '<div data-tour-id="stats-bars"></div>' } },
+        { path: '/more', component: { template: '<div data-tour-id="more-replay"></div>' } },
+      ],
+    })
+    await localRouter.push('/')
+    await localRouter.isReady()
+
+    const pinia = createPinia()
+    const onboarding = useOnboardingStore(pinia)
+    const Host = defineComponent({
+      components: { GuidedTourOverlay },
+      template: '<router-view /><GuidedTourOverlay />',
+    })
+    const wrapper = mount(Host, {
+      global: { plugins: [pinia, localRouter] },
+      attachTo: document.body,
+    })
+
+    const pendingRafs = new Map<number, FrameRequestCallback>()
+    let nextRafId = 1
+    const rafSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      const id = nextRafId++
+      pendingRafs.set(id, cb)
+      return id
+    })
+    const cancelSpy = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
+      pendingRafs.delete(id)
+    })
+
+    try {
+      onboarding.startTour()
+      onboarding.tourStop = 3
+      await flushPromises()
+      expect(pendingRafs.size).toBeGreaterThan(0)
+
+      onboarding.nextTourStop()
+      await nextTick()
+      rafSpy.mockClear()
+
+      wrapper.unmount()
+      expect(pendingRafs.size).toBe(0)
+      expect(cancelSpy).toHaveBeenCalled()
+
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      await flushPromises()
+      await nextTick()
+      expect(rafSpy).not.toHaveBeenCalled()
+    } finally {
+      rafSpy.mockRestore()
+      cancelSpy.mockRestore()
+      onboarding.reset()
+    }
+  })
+
+  it('moves focus into .tour-coach and traps Tab / Shift+Tab within tour controls', async () => {
+    const { wrapper, pinia } = await mountFreshApp(seed)
+    const onboarding = useOnboardingStore(pinia)
+    onboarding.startTour()
+    await flushPromises()
+
+    await vi.waitFor(() => expect(wrapper.find('.tour-coach').exists()).toBe(true))
+    const coachEl = wrapper.find('.tour-coach').element
+    const overlay = wrapper.find('.tour-overlay')
+    const skipBtn = wrapper.find('.coach-skip').element
+    const nextBtn = wrapper.find('.coach-next').element
+    const monthChip = wrapper.find('.month-chip').element
+
+    expect(coachEl.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement).toBe(skipBtn)
+
+    await overlay.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(nextBtn)
+    expect(document.activeElement).not.toBe(monthChip)
+    expect(coachEl.contains(document.activeElement)).toBe(true)
+
+    await overlay.trigger('keydown', { key: 'Tab' })
+    expect(document.activeElement).toBe(skipBtn)
+    expect(coachEl.contains(document.activeElement)).toBe(true)
+
+    await overlay.trigger('keydown', { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(nextBtn)
+    expect(document.activeElement).not.toBe(monthChip)
+    expect(coachEl.contains(document.activeElement)).toBe(true)
   })
 })
