@@ -8,6 +8,7 @@ export const router = createRouter({
   },
   routes: [
     { path: '/', name: 'budget', component: () => import('../screens/BudgetScreen.vue') },
+    { path: '/onboarding', name: 'onboarding', component: () => import('../screens/OnboardingScreen.vue') },
     { path: '/savings', name: 'savings', component: () => import('../screens/SavingsScreen.vue') },
     { path: '/growth', name: 'growth', component: () => import('../screens/GrowthScreen.vue') },
     { path: '/stats', name: 'stats', component: () => import('../screens/StatisticsScreen.vue') },

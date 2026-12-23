@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import BackButton from '../components/BackButton.vue';
 import { decryptBackupJson, encryptBackupJson, isEncryptedBackup } from '../backup/backupCrypto';
 import { exportTextFile, readTextFile } from '../backup/fileTransfer';
 import { parseBackupPayload, type BackupPayload, type BackupSummary } from '../domain/backup';
 import { useLedgerStore } from '../stores/ledger';
+import { useOnboardingStore } from '../stores/onboarding';
 
+const route = useRoute();
+const router = useRouter();
 const store = useLedgerStore();
+const onboarding = useOnboardingStore();
+
+const fromOnboarding = computed(() => route.query.from === 'onboarding');
 
 const encrypt = ref(true);
 const exportPassphrase = ref('');
@@ -142,12 +149,16 @@ async function confirmRestore(): Promise<void> {
   restoreNotice.value = null;
   try {
     await store.restoreBackup(pendingPayload.value);
+    onboarding.markRestoreDone();
     restoreNotice.value = 'Ledger restored from backup.';
     pendingPayload.value = null;
     pendingSummary.value = null;
     rawImport.value = null;
     selectedFileName.value = null;
     importPassphrase.value = '';
+    if (fromOnboarding.value) {
+      void router.replace('/');
+    }
   } catch {
     restoreError.value = 'Restore failed. Your ledger was not changed.';
   } finally {
@@ -159,7 +170,10 @@ async function confirmRestore(): Promise<void> {
 <template>
   <main class="screen">
     <div class="screen-head">
-      <BackButton to="/more" label="Back to More" />
+      <BackButton
+        :to="fromOnboarding ? '/onboarding' : '/more'"
+        :label="fromOnboarding ? 'Back to Onboarding' : 'Back to More'"
+      />
       <h1 class="title">Backup &amp; export</h1>
     </div>
 
