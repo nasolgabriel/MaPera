@@ -97,8 +97,7 @@ onMounted(async () => {
     </header>
 
     <p class="lede">
-      Pick one of six account colors. MaPera derives harmonic shades for chips, rows, and growth
-      charts.
+      Pick a color for each account. We match the chips, rows, and charts to it.
     </p>
 
     <section class="ui-group">

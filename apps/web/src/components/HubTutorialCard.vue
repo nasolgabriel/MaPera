@@ -45,13 +45,13 @@ const coachState = computed<'flash' | 'tap' | 'hold' | 'done'>(() => {
 const coachText = computed(() => {
   switch (coachState.value) {
     case 'flash':
-      return 'Log Entry opened! (2 taps to save)';
+      return 'Log Entry opened.';
     case 'tap':
       return '1. Tap the button once';
     case 'hold':
       return '2. Press & hold until the ring fills';
     case 'done':
-      return "You've got the Hub!";
+      return 'Both gestures work.';
   }
 });
 

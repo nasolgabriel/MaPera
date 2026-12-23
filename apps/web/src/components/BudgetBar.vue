@@ -43,7 +43,7 @@ function pesoPlain(centavos: number): string {
       <div :class="['fill', state]" :style="{ transform: `scaleX(${fillScale})` }"></div>
     </div>
     <div v-if="used !== null && state !== 'normal'" :class="['note', state]">
-      <span class="mono">{{ Math.round(used) }}%</span> — {{ state === 'over' ? 'Over budget cap' : `Approaching ${WARN_AT}% cap` }}
+      <span class="mono">{{ Math.round(used) }}%</span> · {{ state === 'over' ? 'Over budget cap' : `Approaching ${WARN_AT}% cap` }}
     </div>
   </div>
 </template>

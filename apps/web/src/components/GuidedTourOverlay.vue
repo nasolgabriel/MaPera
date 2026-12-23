@@ -52,7 +52,7 @@ const TOUR_STOPS: readonly TourStop[] = [
     radius: 18,
     pad: 4,
     title: 'Savings & weekly streaks',
-    body: 'Tracks total saved, your weekly saving streak (not app opens), and milestones toward your goals.',
+    body: 'See your total saved, weekly saving streak, and goal milestones.',
   },
   {
     id: 'stats-bars',
@@ -60,7 +60,7 @@ const TOUR_STOPS: readonly TourStop[] = [
     radius: 16,
     pad: 4,
     title: 'Statistics & trends',
-    body: 'Switch between Savings, Budget, and Net views to compare month-over-month progress.',
+    body: 'Switch between Savings, Budget, and Net to compare months.',
   },
   {
     id: 'more-replay',
@@ -68,7 +68,7 @@ const TOUR_STOPS: readonly TourStop[] = [
     radius: 14,
     pad: 4,
     title: 'Tools, lock & replay guide',
-    body: 'PH fare discounts, optional PIN lock, encrypted backups — and tap App guide here anytime to replay.',
+    body: 'Find PH fare discounts, PIN lock, and encrypted backups here. Tap App guide to replay this tour.',
   },
 ];
 

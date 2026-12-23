@@ -84,8 +84,8 @@ onMounted(() => {
     </div>
 
     <p class="blurb">
-      Requires your PIN on launch and after 30 seconds in the background. Turning it on also
-      encrypts the SQLite ledger on your Android device.
+      Ask for your PIN when you open the app or return after 30 seconds. On Android, this also
+      encrypts your saved data.
     </p>
 
     <template v-if="!lock.enabled">

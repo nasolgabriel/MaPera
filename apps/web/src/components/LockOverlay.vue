@@ -12,7 +12,7 @@ const countdown = computed(() => formatCooldown(lock.cooldownLeftMs));
 const hint = computed(() => {
   if (lock.throttled) return `Too many attempts · try again in ${countdown.value}`;
   if (lock.error !== null) return lock.error;
-  if (lock.biometricOffered) return `${lock.biometricLabel} or PIN opens instantly`;
+  if (lock.biometricOffered) return `Use ${lock.biometricLabel} or your PIN`;
   return 'Enter your PIN';
 });
 

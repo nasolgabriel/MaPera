@@ -336,12 +336,12 @@ function save(): void {
             Archive account
           </button>
           <p v-if="!canArchiveResolved" class="archive-hint">
-            At least one active account is required.
+            Keep at least one active account.
           </p>
         </template>
         <div v-else class="archive-confirm">
           <p class="archive-confirm-text">
-            Archive {{ props.account?.name }}? Past transactions and statistics stay intact, and it will be hidden from new entries.
+            Archive {{ props.account?.name }}? Past transactions and stats stay intact. You won't see it when logging new entries.
           </p>
           <div class="archive-confirm-actions">
             <button

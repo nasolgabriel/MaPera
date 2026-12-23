@@ -446,7 +446,7 @@ onMounted(async () => {
 
           <label v-if="canSaveAsItem" class="as-item">
             <input v-model="saveAsItem" type="checkbox" class="as-item-box" />
-            <span>Save this log to Saved Items library</span>
+            <span>Save to Saved Items</span>
           </label>
         </div>
       </section>

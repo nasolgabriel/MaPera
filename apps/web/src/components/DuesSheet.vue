@@ -52,7 +52,7 @@ function subtitle(row: DueRow): string {
 const diffNote = (): string | null => {
   if (props.nextMonth.reason === null) return null;
   const sign = props.nextMonth.delta >= 0 ? '+' : '−';
-  return `${sign}${pesoWhole(Math.abs(props.nextMonth.delta)).replace('₱ ', '₱')} — ${props.nextMonth.reason}`;
+  return `${sign}${pesoWhole(Math.abs(props.nextMonth.delta)).replace('₱ ', '₱')} · ${props.nextMonth.reason}`;
 };
 </script>
 

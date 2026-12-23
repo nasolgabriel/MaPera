@@ -167,7 +167,7 @@ async function exportCsv(): Promise<void> {
             <span class="ui-icon-circle"><CategoryIcon name="sparkles" :size="19" /></span>
             <span class="row-copy">
               <span class="row-title">App guide</span>
-              <span class="row-sub">Replay the 7-stop feature walkthrough</span>
+              <span class="row-sub">Replay the app tour</span>
             </span>
           </span>
           <CategoryIcon name="arrow-right" :size="17" class="chevron" />

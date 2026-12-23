@@ -670,8 +670,8 @@ function finishOnboarding(): void {
           <div class="emblem" aria-hidden="true">₱</div>
           <h1 class="heading-xl">Welcome to MaPera</h1>
           <p class="subtitle">
-            Track daily pesos in a calm, offline ledger. Takes about
-            <strong class="subtitle-strong">45 seconds</strong> — change anything later.
+            Track your daily spending offline. Setup takes about
+            <strong class="subtitle-strong">45 seconds</strong>, and you can edit it later.
           </p>
         </div>
 
@@ -683,7 +683,7 @@ function finishOnboarding(): void {
             <div class="promise-copy">
               <div class="promise-title">Offline &amp; private</div>
               <div class="promise-sub">
-                Everything stays on your device. No bank logins, no account required.
+                Your data stays on your phone. Skip bank logins and sign-ups.
               </div>
             </div>
           </li>
@@ -692,7 +692,7 @@ function finishOnboarding(): void {
               <CategoryIcon name="wallet" :size="18" />
             </span>
             <div class="promise-copy">
-              <div class="promise-title">Built for daily pesos</div>
+              <div class="promise-title">Made for Philippine pesos</div>
               <div class="promise-sub">
                 Budget caps, savings streaks, credit cards, and PH fare discounts.
               </div>
@@ -703,7 +703,7 @@ function finishOnboarding(): void {
               <CategoryIcon name="database" :size="18" />
             </span>
             <div class="promise-copy">
-              <div class="promise-title">Your data, portable</div>
+              <div class="promise-title">Take your data with you</div>
               <div class="promise-sub">
                 Export encrypted backups or CSV spreadsheets anytime.
               </div>
@@ -731,7 +731,7 @@ function finishOnboarding(): void {
         <div>
           <h1 class="heading-lg">Add your wallets</h1>
           <p class="step-blurb">
-            Tap the wallets you use. Enter rough balances — ₱0 is fine if you want to start fresh.
+            Tap the wallets you use. Enter rough balances. ₱0 is fine to start.
           </p>
         </div>
 
@@ -959,7 +959,7 @@ function finishOnboarding(): void {
         <div>
           <h1 class="heading-lg">Set a monthly budget</h1>
           <p class="step-blurb">
-            This powers your Budget donut and daily safe-spend guide. Optional — skip if you prefer tracking first.
+            This powers your Budget donut and daily safe-spend guide. Optional. Skip this if you want to track first.
           </p>
         </div>
 
@@ -1112,7 +1112,7 @@ function finishOnboarding(): void {
           :disabled="savingStep3"
           @click="skipCapsAndContinue"
         >
-          Skip — I’ll set caps later
+          Skip for now
         </button>
       </div>
     </section>
@@ -1121,9 +1121,9 @@ function finishOnboarding(): void {
     <section v-else-if="step === 4" key="step-4" class="step-body step-enter">
       <div class="step-top">
         <div>
-          <h1 class="heading-lg">One button does it all</h1>
+          <h1 class="heading-lg">Use one button to log and navigate</h1>
           <p class="step-blurb">
-            No crowded tab bar. Try both gestures on the practice Hub below.
+            Try tapping and holding the practice Hub below.
           </p>
         </div>
 
@@ -1160,7 +1160,7 @@ function finishOnboarding(): void {
 
       <div class="step-actions">
         <button type="button" class="btn-primary" @click="step = 5">
-          {{ hubTapped && hubHeld ? 'Nice — continue' : 'Continue' }}
+          Continue
         </button>
       </div>
     </section>
@@ -1171,7 +1171,7 @@ function finishOnboarding(): void {
         <div>
           <h1 class="heading-lg">You’re ready to track</h1>
           <p class="step-blurb">
-            Everything below can be adjusted anytime inside More.
+            You can change these settings in More.
           </p>
         </div>
 

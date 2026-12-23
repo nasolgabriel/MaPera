@@ -105,7 +105,7 @@ onMounted(async () => {
           <section class="ui-group">
             <div class="ui-group-head">
               <h2 class="ui-group-title">Savings Growth</h2>
-              <span class="ui-group-meta">Is my money growing?</span>
+              <span class="ui-group-meta">Total saved over time</span>
             </div>
             <div class="ui-card chart-card" data-tour-id="stats-bars">
               <p class="figure amount">
@@ -152,7 +152,7 @@ onMounted(async () => {
           <section class="ui-group">
             <div class="ui-group-head">
               <h2 class="ui-group-title">Monthly Spending</h2>
-              <span class="ui-group-meta">How much each month?</span>
+              <span class="ui-group-meta">Monthly totals</span>
             </div>
             <div class="ui-card chart-card">
               <MonthBars
@@ -169,7 +169,7 @@ onMounted(async () => {
           <section class="ui-group">
             <div class="ui-group-head">
               <h2 class="ui-group-title">Budget Standing</h2>
-              <span class="ui-group-meta">Over or under cap?</span>
+              <span class="ui-group-meta">Compared to your cap</span>
             </div>
             <StatCard
               label="Spend vs budget"
@@ -220,7 +220,7 @@ onMounted(async () => {
           <section class="ui-group">
             <div class="ui-group-head">
               <h2 class="ui-group-title">Net Cash Flow</h2>
-              <span class="ui-group-meta">What's left after saving?</span>
+              <span class="ui-group-meta">Left after spending and saving</span>
             </div>
             <div class="ui-card chart-card">
               <MonthBars

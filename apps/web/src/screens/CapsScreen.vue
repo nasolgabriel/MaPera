@@ -139,7 +139,7 @@ onMounted(async () => {
             />
           </div>
         </template>
-        <p v-if="rows.length === 0" class="empty">No caps set — tap Edit caps below to add limits.</p>
+        <p v-if="rows.length === 0" class="empty">No caps set. Tap Edit caps below to add one.</p>
       </div>
     </section>
 

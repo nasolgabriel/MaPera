@@ -102,8 +102,8 @@ onMounted(async () => {
       </div>
 
       <p v-else class="empty ui-card">
-        No saved items yet. Add the things you buy often — or check “Save this log to Saved Items”
-        when logging.
+        No saved items yet. Add frequent purchases here, or check “Save to Saved Items” when
+        logging.
       </p>
     </section>
 

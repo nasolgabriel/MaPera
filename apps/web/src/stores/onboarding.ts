@@ -98,7 +98,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     tourActive.value = false;
     tourStatus.value = 'done';
     writeTourStatus('done');
-    showToast('Tour finished · Replay anytime in More → App guide');
+    showToast('Tour finished · Replay in More → App guide');
   }
 
   function nextTourStop(): void {
@@ -120,7 +120,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     tourStatus.value = 'skipped';
     writeTourStatus('skipped');
     if (shouldShowToast) {
-      showToast('Guide skipped · Replay anytime in More → App guide');
+      showToast('Guide skipped · Replay in More → App guide');
     }
   }
 

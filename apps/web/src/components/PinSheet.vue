@@ -31,7 +31,7 @@ let oldPin: string | null = null;
 let newPin = '';
 
 const step = computed<Step>(() => steps[index.value] ?? 'current');
-const prompt = computed(() => (mismatch.value ? 'PINs did not match — start again' : PROMPTS[step.value]));
+const prompt = computed(() => (mismatch.value ? 'PINs do not match. Start again.' : PROMPTS[step.value]));
 const warn = computed(() => mismatch.value || (props.error ?? null) !== null);
 
 function reset(): void {

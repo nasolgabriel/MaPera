@@ -160,7 +160,7 @@ async function confirmRestore(): Promise<void> {
       void router.replace('/');
     }
   } catch {
-    restoreError.value = 'Restore failed. Your ledger was not changed.';
+    restoreError.value = 'Restore failed. Your current data is still intact.';
   } finally {
     restoreBusy.value = false;
   }

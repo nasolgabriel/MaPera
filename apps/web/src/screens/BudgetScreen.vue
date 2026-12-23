@@ -416,8 +416,8 @@ onBeforeUnmount(() => {
     <!-- Optional Guided Tour Offer Card (post-onboarding, pending tour) -->
     <section v-if="showTourOffer" class="ui-card tour-offer" aria-label="Quick app guide">
       <div class="tour-offer-copy">
-        <span class="tour-offer-title">Want a quick 7-stop tour?</span>
-        <span class="tour-offer-sub">See the calendar, donut filters, wallets, Hub, savings, stats, and tools.</span>
+        <span class="tour-offer-title">Take a 1-minute tour?</span>
+        <span class="tour-offer-sub">Walk through the main screens and Hub button.</span>
       </div>
       <div class="tour-offer-actions">
         <button type="button" class="tour-offer-dismiss" @click="onboarding.skipTour(false)">Not now</button>
@@ -573,7 +573,7 @@ onBeforeUnmount(() => {
             </div>
           </li>
           <li v-if="visibleTxns.length === 0" class="empty">
-            {{ filter === null ? 'No transactions yet — tap + Log below to add one.' : 'Nothing recorded for this filter.' }}
+            {{ filter === null ? 'No transactions yet. Tap + Log below to add one.' : 'Nothing recorded for this filter.' }}
           </li>
         </ul>
       </div>

@@ -285,7 +285,7 @@ onMounted(async () => {
     <p v-if="logged" class="logged" role="status">Logged to transactions.</p>
 
     <div class="yearly-card ui-card">
-      <p class="yearly">saved {{ pesoExactOrWhole(store.discountSavedThisYear) }} with discounts this year</p>
+      <p class="yearly">You saved {{ pesoExactOrWhole(store.discountSavedThisYear) }} with discounts this year</p>
       <p class="footnote">Fare discount rules v{{ store.discountRulesVersion }} · Philippines standard rates</p>
     </div>
 

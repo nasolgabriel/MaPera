@@ -120,11 +120,11 @@ const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
 
     <p v-if="card.estimatedInterest !== null" class="warning">
       Carrying {{ pesoWhole(card.owed) }} costs about {{ pesoWhole(card.estimatedInterest) }} in
-      interest this month — more than the points are worth. Clear the statement to keep rewards.
+      interest this month, which beats the points you earn. Clear the statement to keep rewards.
     </p>
 
     <p class="footnote">
-      Bill payment is a transfer, never an expense · Statement snapshots on
+      Bill payments count as transfers, so they do not double-count your spending · Statement snapshots on
       {{ card.account.statement_day === null ? 'the last day of the month' : `day ${card.account.statement_day}` }}
     </p>
   </section>

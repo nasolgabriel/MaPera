@@ -266,7 +266,7 @@ onMounted(async () => {
           <button type="button" class="goal-add" :aria-label="`Add to ${g.name}`" @click="openAdd(g)">+ add</button>
         </li>
         <li v-if="store.goals.length === 0" class="empty ui-card">
-          No goals yet — tap “+ New goal” to start saving toward a target.
+          No goals yet. Tap + New goal to start one.
         </li>
       </ul>
     </section>

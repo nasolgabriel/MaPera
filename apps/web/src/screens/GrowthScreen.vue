@@ -104,8 +104,8 @@ onMounted(async () => {
             <span v-if="w.swept" class="bar-badge mono">×2</span>
           </div>
         </div>
-        <p v-else class="empty">No saving week yet — move any amount into savings to start one.</p>
-        <p class="card-note">a week counts when you add to savings — not when you open the app</p>
+        <p v-else class="empty">No streak yet. Move any amount into savings to start one.</p>
+        <p class="card-note">A week counts when you add to savings.</p>
       </div>
 
       <div class="ui-card rate-card">

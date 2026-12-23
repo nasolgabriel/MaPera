@@ -28,7 +28,7 @@ function cellLabel(cell: MonthDayCell): string {
   const [y, m, d] = cell.date.split('-').map(Number);
   const day = new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' });
   const spend = cell.spend === 0 ? 'no spend' : `₱${(cell.spend / 100).toLocaleString('en-PH')} spent`;
-  return `${day} — ${spend}`;
+  return `${day}, ${spend}`;
 }
 </script>
 
