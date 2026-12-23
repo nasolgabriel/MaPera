@@ -11,6 +11,7 @@ export function parentRouteFor(routeName: string | symbol | null | undefined): s
     case 'discounts':
     case 'lock':
     case 'backup':
+    case 'support':
       return '/more';
     default:
       return null;

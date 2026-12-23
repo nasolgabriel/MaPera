@@ -21,5 +21,6 @@ export const router = createRouter({
     { path: '/log', name: 'log', component: () => import('../screens/LogSheetScreen.vue') },
     { path: '/lock', name: 'lock', component: () => import('../screens/LockScreen.vue') },
     { path: '/backup', name: 'backup', component: () => import('../screens/BackupScreen.vue') },
+    { path: '/support', name: 'support', component: () => import('../screens/SupportScreen.vue') },
   ],
 })

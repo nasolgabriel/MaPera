@@ -175,6 +175,25 @@ async function exportCsv(): Promise<void> {
       </nav>
     </section>
 
+    <!-- Division 5: Support -->
+    <section class="ui-group">
+      <div class="ui-group-head">
+        <h2 class="ui-group-title">Support</h2>
+      </div>
+      <nav class="ui-card-flush ui-divider-list" aria-label="Support">
+        <RouterLink class="row" to="/support">
+          <span class="row-lead">
+            <span class="ui-icon-circle accent-badge"><CategoryIcon name="coffee" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Buy me a coffee</span>
+              <span class="row-sub">MariBank (QR Ph) &amp; PayPal</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </RouterLink>
+      </nav>
+    </section>
+
     <p v-if="csvNotice !== null" class="notice">{{ csvNotice }}</p>
   </main>
 </template>
