@@ -385,7 +385,7 @@ describe('app shell', () => {
     expect(logged!.kind).toBe('expense')
     const logs = await createDiscountLogsRepo(dbRef.current).list()
     expect(logs[0]!.base_amount).toBe(1500)
-    expect(wrapper.find('.yearly').text()).toBe('saved ₱ 3 with discounts this year')
+    expect(wrapper.find('.yearly').text()).toBe('You saved ₱ 3 with discounts this year')
   })
 
   it('switches role and mode to a different rule (B11)', async () => {
@@ -427,7 +427,7 @@ describe('app shell', () => {
     expect(wrapper.text()).toContain('Saving streak')
     expect(wrapper.text()).toContain('2 weeks')
     expect(wrapper.findAll('.bars .bar')).toHaveLength(2)
-    expect(wrapper.text()).toContain('a week counts when you add to savings')
+    expect(wrapper.text()).toContain('A week counts when you add to savings')
     expect(wrapper.text()).toContain('Milestones')
   })
 
@@ -867,7 +867,7 @@ describe('PIN + biometric lock (C1)', () => {
     await typePin(wrapper, '9317')
     await typePin(wrapper, '9318')
     expect(stored()).toBeNull()
-    expect(wrapper.text()).toContain('did not match')
+    expect(wrapper.text()).toContain('do not match')
 
     await typePin(wrapper, '9317')
     await typePin(wrapper, '9317')
@@ -1709,7 +1709,7 @@ describe('M7 UI, pickers & validation regressions', () => {
     await flushPromises()
     await wrapper.find('.log-btn').trigger('click')
     await flushPromises()
-    expect(wrapper.find('.yearly').text()).toBe('saved ₱ 2.25 with discounts this year')
+    expect(wrapper.find('.yearly').text()).toBe('You saved ₱ 2.25 with discounts this year')
     wrapper.unmount()
   })
 })
@@ -1925,7 +1925,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     expect((sheet.find('.archive-btn').element as HTMLButtonElement).disabled).toBe(true)
-    expect(sheet.find('.archive-hint').text()).toBe('At least one active account is required.')
+    expect(sheet.find('.archive-hint').text()).toBe('Keep at least one active account.')
     await sheet.find('.cancel').trigger('click')
     await flushPromises()
 
@@ -2519,14 +2519,14 @@ describe('onboarding & guided tour', () => {
     await wrapper.findAll('.fallback-btn').find((b) => b.text() === 'Simulate tap')!.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.check-badge.done')).toHaveLength(1)
-    expect(wrapper.find('.coach-pill').text()).toContain('Log Entry opened!')
+    expect(wrapper.find('.coach-pill').text()).toContain('Log Entry opened.')
 
     await wrapper.findAll('.fallback-btn').find((b) => b.text() === 'Simulate hold')!.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.check-badge.done')).toHaveLength(2)
     expect(wrapper.findAll('.hub-arc-chip.open')).toHaveLength(4)
-    expect(wrapper.find('.coach-pill').text()).toBe("You've got the Hub!")
-    expect(wrapper.find('.btn-primary').text()).toBe('Nice — continue')
+    expect(wrapper.find('.coach-pill').text()).toBe('Both gestures work.')
+    expect(wrapper.find('.btn-primary').text()).toBe('Continue')
 
     // Step 5 completion -> navigates to / and offers tour.
     await wrapper.find('.btn-primary').trigger('click')
@@ -2669,7 +2669,7 @@ describe('onboarding & guided tour', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/'))
     expect(wrapper.find('.tour-overlay').exists()).toBe(false)
     expect(localStorage.getItem('mapera.tour.v1')).toBe('done')
-    expect(wrapper.find('.tour-toast').text()).toContain('Tour finished · Replay anytime in More → App guide')
+    expect(wrapper.find('.tour-toast').text()).toContain('Tour finished · Replay in More → App guide')
 
     // Replay from More → App guide and verify Skip tour.
     await router.push('/more')
@@ -2687,7 +2687,7 @@ describe('onboarding & guided tour', () => {
     await flushPromises()
     expect(wrapper.find('.tour-overlay').exists()).toBe(false)
     expect(localStorage.getItem('mapera.tour.v1')).toBe('skipped')
-    expect(wrapper.find('.tour-toast').text()).toContain('Guide skipped · Replay anytime in More → App guide')
+    expect(wrapper.find('.tour-toast').text()).toContain('Guide skipped · Replay in More → App guide')
   })
 
   it('keeps direct /log launch on /log with starter DB and clean localStorage, while / redirects to /onboarding', async () => {
