@@ -1,5 +1,5 @@
 /**
- * Design tokens — README §5 (DECIDED: Palette A, bright).
+ * Design tokens — README §5 (DECIDED: Sample A — Refined Classic).
  * Navy + Saffron. Flat colors only, NO gradients anywhere.
  * Saffron marks money moments only (≤ ~10% of any screen).
  */
@@ -14,6 +14,7 @@ export interface ThemeTokens {
   surface: string
   border: string
   elevatedBorder: string
+  divider: string
   muted: string
   text: string
   textDim: string
@@ -28,14 +29,15 @@ export const light: ThemeTokens = {
   onPrimary: '#FCFCFD',
   accent: '#F6B51E',
   onAccent: '#16213A',
-  accentText: '#C08A0A',
-  bg: '#F6F7F9',
-  surface: '#FCFCFD',
-  border: '#DDE2EA',
-  elevatedBorder: '#DDE2EA',
-  muted: '#EEF0F4',
-  text: '#16213A',
-  textDim: '#5B6577',
+  accentText: '#9E6E00',
+  bg: '#E9EEF5',
+  surface: '#FFFFFF',
+  border: '#CFD8E6',
+  elevatedBorder: '#CFD8E6',
+  divider: '#E2E8F2',
+  muted: '#F1F5FA',
+  text: '#141E35',
+  textDim: '#526078',
   danger: '#C0392B',
   success: '#0D7A3F',
   chartMuted: '#D5DEEC',
@@ -47,15 +49,16 @@ export const dark: ThemeTokens = {
   accent: '#FFC93E',
   onAccent: '#16213A',
   accentText: '#FFC93E',
-  bg: '#101725',
-  surface: '#1A2338',
-  border: '#26304A',
+  bg: '#0A0F1A',
+  surface: '#141E33',
+  border: '#2B3B5C',
   elevatedBorder: '#35415F',
-  muted: '#212C45',
-  text: '#E7ECF5',
-  textDim: '#8B97AD',
-  danger: '#E06055',
-  success: '#3FA06B',
+  divider: '#22304D',
+  muted: '#1D2B47',
+  text: '#F1F5FB',
+  textDim: '#93A4BE',
+  danger: '#F2746A',
+  success: '#4CC383',
   chartMuted: '#3B5480',
 }
 

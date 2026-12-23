@@ -78,6 +78,13 @@ export function essenceFor(color: string, mode: 'light' | 'dark'): string {
   return mode === 'dark' ? ladder[1] : ladder[0]
 }
 
+export function essenceInk(color: string): '#141E35' | '#FFFFFF' {
+  const [r, g, b] = parseHex(color) ?? parseHex(NAVY)!
+  const L =
+    0.2126 * srgbToLinear(r) + 0.7152 * srgbToLinear(g) + 0.0722 * srgbToLinear(b)
+  return L > 0.36 ? '#141E35' : '#FFFFFF'
+}
+
 export function essenceVars(color: string): Record<string, string> {
   const ladder = essenceShades(color)
   return { '--e0': ladder[0], '--e1': ladder[1], '--e2': ladder[2], '--e3': ladder[3] }

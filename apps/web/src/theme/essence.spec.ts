@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { essenceColors } from './tokens'
-import { essenceFor, essenceShades, essenceVars } from './essence'
+import { essenceFor, essenceInk, essenceShades, essenceVars } from './essence'
 
 const SPEC_RED_LADDER = ['#B3282D', '#CF5A5E', '#E59A9C', '#F6DCDD']
 const TOLERANCE = 6
@@ -94,5 +94,45 @@ describe('essence shade derivation (§5)', () => {
       '--e2': ladder[2],
       '--e3': ladder[3],
     })
+  })
+})
+
+describe('essenceInk contrast helper (DESIGN-01)', () => {
+  it('computes high-contrast ink for all 6 essenceColors in light and dark modes', () => {
+    for (const color of essenceColors) {
+      for (const mode of ['light', 'dark'] as const) {
+        const shade = essenceFor(color, mode)
+        const expected = relativeLuminance(shade) > 0.36 ? '#141E35' : '#FFFFFF'
+        expect(essenceInk(shade)).toBe(expected)
+      }
+    }
+
+    // Saffron (#F6B51E) has luminance > 0.36 in both light and dark, so it uses dark navy ink.
+    expect(essenceInk(essenceFor('#F6B51E', 'light'))).toBe('#141E35')
+    expect(essenceInk(essenceFor('#F6B51E', 'dark'))).toBe('#141E35')
+
+    // Deep light shades (red, navy, green, purple, orange) use crisp white ink.
+    expect(essenceInk(essenceFor('#B3282D', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#1E3A6E', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#0D7A3F', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#7A3FD0', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#E8641B', 'light'))).toBe('#FFFFFF')
+  })
+
+  it('respects the 0.36 relative luminance threshold boundary', () => {
+    // #A1A1A1 -> L ≈ 0.3564 <= 0.36 -> #FFFFFF; #A2A2A2 -> L ≈ 0.3613 > 0.36 -> #141E35
+    expect(relativeLuminance('#A1A1A1')).toBeLessThanOrEqual(0.36)
+    expect(relativeLuminance('#A2A2A2')).toBeGreaterThan(0.36)
+    expect(essenceInk('#A1A1A1')).toBe('#FFFFFF')
+    expect(essenceInk('#A2A2A2')).toBe('#141E35')
+    expect(essenceInk('#000000')).toBe('#FFFFFF')
+    expect(essenceInk('#FFFFFF')).toBe('#141E35')
+  })
+
+  it('handles lowercase/whitespace inputs and falls back to #FFFFFF on invalid colors', () => {
+    expect(essenceInk('  #f6b51e  ')).toBe('#141E35')
+    expect(essenceInk('not-a-color')).toBe('#FFFFFF')
+    expect(essenceInk('#ABC')).toBe('#FFFFFF')
+    expect(essenceInk('')).toBe('#FFFFFF')
   })
 })
