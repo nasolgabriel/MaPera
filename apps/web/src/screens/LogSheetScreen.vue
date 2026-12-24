@@ -38,6 +38,13 @@ const savedItemId = ref<string | null>(null);
 const saveAsItem = ref(false);
 const activePicker = ref<PickerKind>(null);
 const datePickerOpen = ref(false);
+const noteFocused = ref(false);
+const noteInput = ref<HTMLInputElement | null>(null);
+
+function dismissNoteFocus(): void {
+  noteInput.value?.blur();
+  noteFocused.value = false;
+}
 
 function centavosFromInput(raw: string): number {
   if (!raw || raw === '.') return 0;
@@ -139,6 +146,7 @@ function applySuggestion(item: SavedItem): void {
   note.value = item.name;
   savedItemId.value = item.id;
   saveAsItem.value = false;
+  dismissNoteFocus();
 }
 
 watch(note, (text) => {
@@ -303,11 +311,11 @@ onMounted(async () => {
       </div>
     </header>
 
-    <section :class="['amount-display', 'ui-card', { empty: centavos === 0 }]">
+    <section :class="['amount-display', 'ui-card', { empty: centavos === 0 }]" @click="dismissNoteFocus">
       <div class="amount-row">
-        <span class="amount">{{ amountLabel }}</span><span class="cursor" aria-hidden="true">|</span>
+        <span class="amount">{{ amountLabel }}</span><span v-if="!noteFocused" class="cursor" aria-hidden="true">|</span>
       </div>
-      <span class="amount-hint">Whole pesos · tap . for centavos</span>
+      <span class="amount-hint">{{ noteFocused ? 'Tap here to edit amount' : 'Whole pesos · tap . for centavos' }}</span>
     </section>
 
     <div class="sheet-scroll">
@@ -408,17 +416,27 @@ onMounted(async () => {
 
           <div class="note-wrap">
             <input
+              ref="noteInput"
               v-model="note"
               type="text"
+              enterkeyhint="done"
               class="note"
               aria-label="Note"
               placeholder="Add a note or saved item…"
+              @focus="noteFocused = true"
+              @blur="noteFocused = false"
+              @keydown.enter.prevent="dismissNoteFocus"
             />
           </div>
 
           <ul v-if="suggestions.length > 0" class="suggestions">
             <li v-for="(item, i) in suggestions" :key="item.id">
-              <button type="button" :class="['suggestion', { top: i === 0 }]" @click="applySuggestion(item)">
+              <button
+                type="button"
+                :class="['suggestion', { top: i === 0 }]"
+                @mousedown.prevent
+                @click="applySuggestion(item)"
+              >
                 <span class="s-left">
                   <span class="s-name">{{ item.name }}</span>
                   <span class="s-meta">
@@ -440,7 +458,7 @@ onMounted(async () => {
     </div>
 
     <div class="sheet-dock">
-      <div class="keypad">
+      <div v-if="!noteFocused" class="keypad">
         <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="key" @click="tapKey(d)">{{ d }}</button>
         <button type="button" class="key key-muted" aria-label="Decimal point" @click="tapKey('.')">.</button>
         <button type="button" class="key" @click="tapKey('0')">0</button>

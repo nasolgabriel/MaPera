@@ -324,6 +324,36 @@ describe('app shell', () => {
     expect(wrapper.find('.amount-display').text()).toContain('150.25')
   })
 
+  it('hides the number pad while typing in the LogSheet note input and restores it on blur/enter/tap amount', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/log')
+    await flushPromises()
+
+    expect(wrapper.find('.keypad').exists()).toBe(true)
+    const noteInput = wrapper.find('input.note')
+
+    await noteInput.trigger('focus')
+    expect(wrapper.find('.keypad').exists()).toBe(false)
+    expect(wrapper.find('.amount-display .cursor').exists()).toBe(false)
+    expect(wrapper.find('button.save').exists()).toBe(true)
+
+    await noteInput.trigger('blur')
+    expect(wrapper.find('.keypad').exists()).toBe(true)
+    expect(wrapper.find('.amount-display .cursor').exists()).toBe(true)
+
+    await noteInput.trigger('focus')
+    expect(wrapper.find('.keypad').exists()).toBe(false)
+    await noteInput.trigger('keydown.enter')
+    expect(wrapper.find('.keypad').exists()).toBe(true)
+
+    await noteInput.trigger('focus')
+    expect(wrapper.find('.keypad').exists()).toBe(false)
+    await wrapper.find('.amount-display').trigger('click')
+    expect(wrapper.find('.keypad').exists()).toBe(true)
+  })
+
   it('mounts the saved-items library from More (B10)', async () => {
     dbRef.current = await createSqlJsDriver()
     await seed(dbRef.current)
