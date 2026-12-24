@@ -1,5 +1,3 @@
-// Node 25+ exposes an unusable globalThis.localStorage stub unless --localstorage-file
-// is passed, shadowing jsdom's Storage. Provide a spec-compliant in-memory Storage in tests.
 function createMemoryStorage(): Storage {
   const data = new Map<string, string>();
   return {

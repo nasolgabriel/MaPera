@@ -26,8 +26,6 @@ import GuidedTourOverlay from './components/GuidedTourOverlay.vue'
 import { essenceFor, essenceInk } from './theme/essence'
 import budgetScreenRaw from './screens/BudgetScreen.vue?raw'
 
-// Screens call store.load() → getDb() on mount; point it at a fresh in-memory driver
-// so the smoke tests never touch the real jeep-sqlite/jsdom path.
 const { dbRef, dbKeyRef } = vi.hoisted(() => ({
   dbRef: { current: null as SqlDriver | null },
   dbKeyRef: { current: null as string | null },
@@ -55,7 +53,6 @@ describe('app shell', () => {
     const wrapper = mount(App, {
       global: { plugins: [createPinia(), router] },
     })
-    // B3 Budget home: month switcher header + Activity section are always rendered.
     expect(wrapper.text()).toContain('Activity')
     expect(wrapper.text()).toContain('this month')
     expect(wrapper.find('.month-label').exists()).toBe(true)
@@ -74,7 +71,6 @@ describe('app shell', () => {
     expect(chip.attributes('aria-expanded')).toBe('false')
     await chip.trigger('click')
     expect(chip.attributes('aria-expanded')).toBe('true')
-    // July 2026: 2 leading blanks + 31 day buttons, padded to 35 cells.
     expect(wrapper.findAll('.banner .cell')).toHaveLength(31)
     expect(wrapper.findAll('.banner .blank')).toHaveLength(4)
   })
@@ -95,7 +91,7 @@ describe('app shell', () => {
       global: { plugins: [createPinia(), router] },
     })
     await router.push('/caps')
-    await flushPromises() // lazy route component import + store.load()
+    await flushPromises()
     expect(wrapper.text()).toContain('Budgets ·')
   })
 
@@ -110,10 +106,10 @@ describe('app shell', () => {
       global: { plugins: [createPinia(), router] },
     })
     await router.push('/savings')
-    await flushPromises() // lazy route component import + store.load()
+    await flushPromises()
     expect(wrapper.text()).toContain('total saved')
     expect(wrapper.text()).toContain('Laptop fund')
-    expect(wrapper.find('.ring').exists()).toBe(true) // GoalRing rendered
+    expect(wrapper.find('.ring').exists()).toBe(true)
     expect(wrapper.text()).toContain('+ New goal')
   })
 
@@ -128,18 +124,17 @@ describe('app shell', () => {
 
     const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
     await router.push('/savings')
-    await flushPromises() // lazy route component import + store.load()
+    await flushPromises()
 
     expect(wrapper.text()).toContain('MP2 Pag-IBIG')
     const invest = wrapper.find('.invest')
     expect(invest.exists()).toBe(true)
-    expect(invest.text()).toContain('market') // §8.3 returns strip rendered
+    expect(invest.text()).toContain('market')
     const logBtn = wrapper.find('.log-value')
     expect(logBtn.exists()).toBe(true)
-    expect(logBtn.text()).toContain('update value') // a value is already logged
+    expect(logBtn.text()).toContain('update value')
   })
 
-  // Assumes "now" is the seed month (July 2026), like the tests above.
   it('renders the credit-card health screen with the three §7.8 checks (B9)', async () => {
     dbRef.current = await createSqlJsDriver()
     await seed(dbRef.current)
@@ -164,15 +159,15 @@ describe('app shell', () => {
 
     const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
     await router.push('/card')
-    await flushPromises() // lazy route component import + store.load()
+    await flushPromises()
 
     const panel = wrapper.find('.card-health')
     expect(panel.exists()).toBe(true)
     expect(panel.text()).toContain('RCBC Flex')
-    expect(panel.text()).toContain('5,400') // owed
-    expect(panel.text()).toContain('18%') // utilization of the ₱30,000 limit
-    expect(panel.text()).toContain('21%') // card spend vs the ₱20,000 seed income
-    expect(panel.text()).toContain('168 pts') // floor(₱4,200 / ₱25)
+    expect(panel.text()).toContain('5,400')
+    expect(panel.text()).toContain('18%')
+    expect(panel.text()).toContain('21%')
+    expect(panel.text()).toContain('168 pts')
     expect(panel.text()).toContain('June statement paid in full')
     expect(panel.text()).toContain('CARD HEALTHY')
     expect(panel.classes()).not.toContain('unhealthy')
@@ -185,7 +180,6 @@ describe('app shell', () => {
       id: 'acc-rcbc', name: 'RCBC Flex', type: 'credit_card', starting_balance: 0, essence_color: '#B3282D',
       archived: false, credit_limit: 3000000, statement_day: 15, due_day: 5, points_rate: 2500,
     })
-    // A June statement left unpaid → paid_in_full is red, so the chip tints (§7.8).
     await createTransactionsRepo(dbRef.current).create({
       id: 'txn-card-jun-1', amount: 489000, kind: 'expense', account_id: 'acc-rcbc', to_account_id: null,
       category_id: null, date: '2026-06-10', note: null,
@@ -206,7 +200,6 @@ describe('app shell', () => {
     expect(wrapper.text()).toContain('not cleared')
   })
 
-  // Like the month-banner test above, this assumes "now" is the seed month (July 2026).
   it('renders the monthly dues card and opens the breakdown sheet (B6)', async () => {
     dbRef.current = await createSqlJsDriver()
     await seed(dbRef.current)
@@ -225,39 +218,35 @@ describe('app shell', () => {
     const card = wrapper.find('.dues-card')
     expect(card.exists()).toBe(true)
     expect(card.text()).toContain('Dues this month')
-    expect(card.text()).toContain('2,998') // 549 + 149 + 2,300
-    expect(card.text()).toContain('0 of 3 paid') // Google One is August
+    expect(card.text()).toContain('2,998')
+    expect(card.text()).toContain('0 of 3 paid')
 
     await card.trigger('click')
     await flushPromises()
     const sheet = wrapper.find('[aria-label="Monthly dues"]')
     expect(sheet.exists()).toBe(true)
-    expect(sheet.text()).toContain('14 of 24') // loan progress
-    expect(sheet.text()).toContain('Google One lands in August') // next-month diff note
+    expect(sheet.text()).toContain('14 of 24')
+    expect(sheet.text()).toContain('Google One lands in August')
   })
 
-  // Assumes "now" is the seed month (July 2026), like the dues/banner tests above.
   it('renders the statistics tabs and charts, and switches tab (B7)', async () => {
     dbRef.current = await createSqlJsDriver()
     await seed(dbRef.current)
     const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
     await router.push('/stats')
-    await flushPromises() // lazy route component import + store.load()
+    await flushPromises()
 
-    // Savings tab is first (§6.4): its saved-over-time line + rate card render.
     expect(wrapper.text()).toContain('Statistics')
-    expect(wrapper.find('.line-chart').exists()).toBe(true) // savings trend line
+    expect(wrapper.find('.line-chart').exists()).toBe(true)
     expect(wrapper.text()).toContain('Total saved')
     expect(wrapper.text()).toContain('Savings rate')
 
-    // E3: the savings line is a keyboard slider — Arrow selects a month and shows a tooltip.
     const linePlot = wrapper.find('.line-chart .plot')
     expect(linePlot.attributes('role')).toBe('slider')
     await linePlot.trigger('keydown', { key: 'ArrowRight' })
     expect(wrapper.find('.line-chart .tooltip').exists()).toBe(true)
     expect(wrapper.find('.line-chart .tooltip').text()).toContain('2026')
 
-    // Segmented tabs switch the panel to the Net (free cash flow) view.
     const netTab = wrapper.findAll('.tab').find((b) => b.text() === 'Net')!
     await netTab.trigger('click')
     expect(wrapper.text()).toContain('Free cash flow')
@@ -785,7 +774,6 @@ describe('PIN + biometric lock (C1)', () => {
     }
 
     try {
-      // Regression (BUG-025): window blur alone must not arm relock.
       const away = Date.now()
       window.dispatchEvent(new Event('blur'))
       vi.setSystemTime(new Date(away + 61_000))
@@ -793,7 +781,6 @@ describe('PIN + biometric lock (C1)', () => {
       await flushPromises()
       expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
 
-      // Short background (< 30s) via visibilitychange stays unlocked.
       const hiddenAt = Date.now()
       setVisibility('hidden')
       vi.setSystemTime(new Date(hiddenAt + 29_000))
@@ -801,7 +788,6 @@ describe('PIN + biometric lock (C1)', () => {
       await flushPromises()
       expect(wrapper.find('[aria-label="MaPera is locked"]').exists()).toBe(false)
 
-      // Background past the 30s grace window via visibilitychange locks.
       setVisibility('hidden')
       vi.setSystemTime(new Date(hiddenAt + 91_000))
       setVisibility('visible')
@@ -918,22 +904,19 @@ describe('PIN + biometric lock (C1)', () => {
     await router.push('/lock')
     await flushPromises()
 
-    // Change PIN with wrong current PIN resets PinSheet back to step 0 so retrying succeeds cleanly.
     const changeBtn = wrapper.findAll('.row.action').find((r) => r.text().includes('Change PIN'))!
     await changeBtn.trigger('click')
     await flushPromises()
-    await typePin(wrapper, '1111') // wrong current
-    await typePin(wrapper, '2580') // new
-    await typePin(wrapper, '2580') // confirm -> triggers changePin('1111', '2580') -> Wrong PIN
+    await typePin(wrapper, '1111')
+    await typePin(wrapper, '2580')
+    await typePin(wrapper, '2580')
     expect(wrapper.text()).toContain('Wrong PIN')
 
-    // Now PinSheet is reset to step 0: entering current '9317', new '2580', confirm '2580' succeeds.
     await typePin(wrapper, '9317')
     await typePin(wrapper, '2580')
     await typePin(wrapper, '2580')
     expect(wrapper.text()).toContain('PIN changed.')
 
-    // Accumulate 5 failures on disableLock to hit throttle, verify digits disable & guard blocks changePin/disableLock.
     await wrapper.find('.danger').trigger('click')
     await flushPromises()
     for (let i = 0; i < 5; i += 1) {
@@ -1332,7 +1315,6 @@ describe('HubButton hold & navigation hub (M5)', () => {
         await flushPromises()
       }
 
-      // 1) Hold >= 350ms -> opens grouped overlay + morphs .hub to .open, then Escape closes
       await openByHold()
       const overlay = wrapper.find('.hub-overlay')
       expect(overlay.exists()).toBe(true)
@@ -1348,7 +1330,6 @@ describe('HubButton hold & navigation hub (M5)', () => {
       expect(wrapper.find('.hub-overlay').exists()).toBe(false)
       expect(hub.classes()).not.toContain('open')
 
-      // 2) Close via .hub-dismiss button
       await openByHold()
       expect(wrapper.find('.hub-overlay').exists()).toBe(true)
       await wrapper.find('.hub-dismiss').trigger('click')
@@ -1356,7 +1337,6 @@ describe('HubButton hold & navigation hub (M5)', () => {
       expect(wrapper.find('.hub-overlay').exists()).toBe(false)
       expect(hub.classes()).not.toContain('open')
 
-      // 3) Close via tapping .hub.open (< 350ms pointerdown + pointerup)
       await openByHold()
       expect(hub.classes()).toContain('open')
       await hub.trigger('pointerdown', { pointerId: 1 })
@@ -1500,7 +1480,6 @@ describe('M7 UI, pickers & validation regressions', () => {
     await router.push('/log')
     await flushPromises()
 
-    // SelectSheet on Expense Account trigger
     await wrapper.find('[aria-label="Account"]').trigger('click')
     await flushPromises()
     const acctSheet = wrapper.find('[role="dialog"][aria-label="Account"]')
@@ -1509,7 +1488,6 @@ describe('M7 UI, pickers & validation regressions', () => {
     await flushPromises()
     expect(wrapper.find('[aria-label="Account"]').text()).toContain('BPI')
 
-    // DatePickerSheet on Date trigger
     await wrapper.find('[aria-label="Date"]').trigger('click')
     await flushPromises()
     const dateSheet = wrapper.find('[role="dialog"][aria-label="Transaction date"]')
@@ -1518,7 +1496,6 @@ describe('M7 UI, pickers & validation regressions', () => {
     await flushPromises()
     expect(wrapper.find('[aria-label="Date"]').text()).toContain('Jul 20, 2026')
 
-    // Saving tab: Cash -> RCBC Flex (credit-card bill payment)
     await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Saving')!.trigger('click')
     await flushPromises()
     await wrapper.find('[aria-label="From account"]').trigger('click')
@@ -1535,7 +1512,6 @@ describe('M7 UI, pickers & validation regressions', () => {
     await wrapper.find('.save').trigger('click')
     await flushPromises()
 
-    // Saving tab: BPI -> Cash (savings withdrawal)
     await router.push('/log')
     await flushPromises()
     await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Saving')!.trigger('click')
@@ -1704,7 +1680,6 @@ describe('M7 UI, pickers & validation regressions', () => {
     expect(wrapper.find('[role="alert"]').text()).toContain('Enter a valid fare amount.')
     expect((wrapper.find('.log-btn').element as HTMLButtonElement).disabled).toBe(true)
 
-    // ₱11 regular student jeepney fare -> 20% off = ₱8.80 -> rounds to ₱8.75 -> ₱2.25 kept.
     await wrapper.find('.base-input').setValue('11')
     await flushPromises()
     await wrapper.find('.log-btn').trigger('click')
@@ -1808,11 +1783,9 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await router.push('/accounts')
     await flushPromises()
 
-    // Pre-seeded duplicate accounts render cleanly.
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
     expect(wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'Cash')).toHaveLength(2)
 
-    // Opening a pre-seeded duplicate shows the inline error, blocks save, and still allows renaming or archiving.
     const secondCash = wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'Cash')[1]!
     await secondCash.trigger('click')
     await flushPromises()
@@ -1831,7 +1804,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
     expect(wrapper.text()).toContain('Petty Cash')
 
-    // Editing self with different case/spacing is allowed, while colliding with another active account is blocked.
     const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
     await bpiRow.trigger('click')
     await flushPromises()
@@ -1848,7 +1820,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await sheet.find('.cancel').trigger('click')
     await flushPromises()
 
-    // New account matching an archived account's name is allowed; matching active normalized name is blocked.
     await wrapper.find('.new-btn').trigger('click')
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="New account"]')
@@ -1891,7 +1862,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await flushPromises()
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
 
-    // Duplicate account can be archived directly even while duplicate name error is displayed.
     const dupBpi = wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'BPI')[1]!
     await dupBpi.trigger('click')
     await flushPromises()
@@ -1910,7 +1880,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (2)')
 
-    // Archive remaining BPI so only Cash remains active.
     const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
     await bpiRow.trigger('click')
     await flushPromises()
@@ -1920,7 +1889,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await flushPromises()
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (1)')
 
-    // Last active account cannot be archived.
     await wrapper.find('.acct').trigger('click')
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
@@ -1929,7 +1897,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await sheet.find('.cancel').trigger('click')
     await flushPromises()
 
-    // Dashboard account chips reflect archived BPI immediately while keeping historical Activity intact.
     await router.push('/')
     await flushPromises()
     expect(wrapper.text()).toContain('Your accounts (1)')
@@ -1938,7 +1905,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.text()).toContain('July salary')
     expect(wrapper.text()).toContain('Groceries')
 
-    // LogSheet SelectSheet hides archived BPI from active account pickers.
     await router.push('/log')
     await flushPromises()
     await wrapper.find('[aria-label="Account"]').trigger('click')
@@ -1957,7 +1923,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await seed(dbRef.current)
     const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
 
-    // 1) AccountEditorSheet: text/decimal + live commas + formatted edit prefill
     await router.push('/accounts')
     await flushPromises()
     await wrapper.find('.new-btn').trigger('click')
@@ -1999,7 +1964,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await sheet.find('.cancel').trigger('click')
     await flushPromises()
 
-    // 2) CapsScreen
     await router.push('/caps')
     await flushPromises()
     await wrapper.find('.edit-btn').trigger('click')
@@ -2014,7 +1978,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await flushPromises()
     expect((await createBudgetsRepo(dbRef.current).list()).find((b) => b.category_id === 'cat-food')!.cap_amount).toBe(1250050)
 
-    // 3) DiscountsScreen
     await router.push('/discounts')
     await flushPromises()
     const fareInput = wrapper.find('.base-input')
@@ -2024,7 +1987,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect((fareInput.element as HTMLInputElement).value).toBe('1,250')
     expect(wrapper.find('.discounted').text()).toContain('1,000.00')
 
-    // 4) PaydaySplitSheet: percent (%) stays unformatted; fixed (₱) uses commas
     await router.push('/log')
     await flushPromises()
     await wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Income')!.trigger('click')
@@ -2088,7 +2050,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await router.push('/savings')
     await flushPromises()
 
-    // GoalEditorSheet
     await wrapper.find('.goal-main').trigger('click')
     await flushPromises()
     const goalTarget = wrapper.find('[role="dialog"][aria-label="Edit goal"] input[aria-label="Target amount"]')
@@ -2100,7 +2061,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await wrapper.find('[role="dialog"][aria-label="Edit goal"] .cancel').trigger('click')
     await flushPromises()
 
-    // AddToGoalSheet
     await wrapper.find('.goal-add').trigger('click')
     await flushPromises()
     const addAmount = wrapper.find('[role="dialog"][aria-label="Add to Laptop fund"] input[aria-label="Amount to add"]')
@@ -2111,7 +2071,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await wrapper.find('[role="dialog"][aria-label="Add to Laptop fund"] .cancel').trigger('click')
     await flushPromises()
 
-    // InvestmentValueSheet
     await wrapper.find('.log-value').trigger('click')
     await flushPromises()
     const invInput = wrapper.find('[role="dialog"][aria-label="Log value for MP2 Pag-IBIG"] input[aria-label="Current market value"]')
@@ -2123,7 +2082,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await wrapper.find('[role="dialog"][aria-label="Log value for MP2 Pag-IBIG"] .cancel').trigger('click')
     await flushPromises()
 
-    // SavedItemSheet
     await router.push('/items')
     await flushPromises()
     await wrapper.findAll('.item').find((i) => i.text().includes('Ligo Sardines'))!.trigger('click')
@@ -2205,7 +2163,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await router.push('/')
     await flushPromises()
 
-    // Account chips: Subtle Stripe .essence, .alert override, and .negative balance
     const cashChip = wrapper.findAll('.acct-chip').find((c) => c.text().includes('Cash'))!
     const bpiChip = wrapper.findAll('.acct-chip').find((c) => c.text().includes('BPI'))!
     const cardChip = wrapper.findAll('.acct-chip').find((c) => c.text().includes('RCBC Flex'))!
@@ -2215,7 +2172,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(bpiChip.find('.acct-balance').classes()).not.toContain('negative')
     expect(cardChip.classes()).toContain('alert')
 
-    // Activity Income / Expense / Transfer semantic classes
     const txnRows = wrapper.findAll('.txn')
     const incomeRow = txnRows.find((r) => r.text().includes('July salary'))!
     const expenseRow = txnRows.find((r) => r.text().includes('Groceries'))!
@@ -2230,19 +2186,16 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(transferRow.find('.txn-badge').classes()).toContain('transfer')
     expect(transferRow.find('.txn-amount').classes()).toContain('transfer')
 
-    // Light donut palette + track
     const lightFills = wrapper.findAll('.donut svg path.slice').map((p) => p.attributes('fill'))
     expect(lightFills).toEqual(['#1E3A6E', '#3E7CB1'])
     expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('#E1E7F0')
 
-    // Switch to Dark mode -> donut palette + track update
     themeStore.setPreference('dark')
     await flushPromises()
     const darkFills = wrapper.findAll('.donut svg path.slice').map((p) => p.attributes('fill'))
     expect(darkFills).toEqual(['#7FA3E0', '#4BB3FD'])
     expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('#23314D')
 
-    // AccountsScreen: .negative balance + luminance-aware .acct-avatar ink in Dark & Light
     await router.push('/accounts')
     await flushPromises()
     const cashRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'Cash')!
@@ -2265,7 +2218,6 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(cashRow.find('.acct-avatar').attributes('style')).toContain(rgb('#FFFFFF'))
     expect(saffronRow.find('.acct-avatar').attributes('style')).toContain(rgb('#141E35'))
 
-    // SavingsScreen: luminance-aware .acct-avatar ink
     await router.push('/savings')
     await flushPromises()
     const savingsSaffron = wrapper.findAll('.acct').find((a) => a.find('.acct-name').text() === 'Saffron Save')!
@@ -2375,7 +2327,6 @@ describe('onboarding & guided tour', () => {
     await flushPromises()
     const customName = wrapper.find('input[aria-label="Custom wallet name"]')
 
-    // Duplicate preset/existing wallet name is rejected inline.
     await customName.setValue('  maya  ')
     await wrapper.find('.composer-add').trigger('click')
     await flushPromises()
@@ -2419,7 +2370,6 @@ describe('onboarding & guided tour', () => {
       archived: false,
     })
 
-    // Back-navigation reconciliation: deselecting Maya & removing Seabank archives both on re-continue.
     await wrapper.find('.chrome-back').trigger('click')
     await flushPromises()
     expect(wrapper.find('.step-label').text()).toBe('Step 2 of 5')
@@ -2442,7 +2392,6 @@ describe('onboarding & guided tour', () => {
     await advanceToStep3(wrapper)
     const store = useLedgerStore(pinia)
 
-    // Quick total 15,000 -> 50/30/20 split for store.liveMonth.
     await wrapper.find('input[aria-label="Monthly budget total"]').setValue('15000')
     await flushPromises()
     await wrapper.find('.btn-primary').trigger('click')
@@ -2463,7 +2412,6 @@ describe('onboarding & guided tour', () => {
       cap_amount: 300000,
     })
 
-    // Back to Step 3 -> switch to By category -> custom caps including Transport.
     await wrapper.find('.chrome-back').trigger('click')
     await flushPromises()
     await wrapper.findAll('button[role="tab"]').find((t) => t.text() === 'By category')!.trigger('click')
@@ -2483,7 +2431,6 @@ describe('onboarding & guided tour', () => {
     expect(budgets.find((b) => b.category_id === 'cat-bills')?.cap_amount).toBe(200000)
     expect(budgets.find((b) => b.category_id === 'cat-shopping')).toBeUndefined()
 
-    // Back to Step 3 -> switching back to Quick total clears Transport cap not in 50/30/20.
     await wrapper.find('.chrome-back').trigger('click')
     await flushPromises()
     await wrapper.findAll('button[role="tab"]').find((t) => t.text() === 'Quick total')!.trigger('click')
@@ -2496,7 +2443,6 @@ describe('onboarding & guided tour', () => {
     expect(budgets.find((b) => b.category_id === 'cat-bills')?.cap_amount).toBe(450000)
     expect(budgets.find((b) => b.category_id === 'cat-shopping')?.cap_amount).toBe(300000)
 
-    // Back to Step 3 -> Skip clears all session caps and advances to Step 4.
     await wrapper.find('.chrome-back').trigger('click')
     await flushPromises()
     await wrapper.find('.btn-secondary').trigger('click')
@@ -2511,7 +2457,6 @@ describe('onboarding & guided tour', () => {
     await wrapper.find('.btn-secondary').trigger('click')
     await flushPromises()
 
-    // Step 4 Hub practice.
     expect(wrapper.find('.step-label').text()).toBe('Step 4 of 5')
     expect(wrapper.find('.btn-primary').text()).toBe('Continue')
     expect(wrapper.findAll('.check-badge.done')).toHaveLength(0)
@@ -2528,7 +2473,6 @@ describe('onboarding & guided tour', () => {
     expect(wrapper.find('.coach-pill').text()).toBe('Both gestures work.')
     expect(wrapper.find('.btn-primary').text()).toBe('Continue')
 
-    // Step 5 completion -> navigates to / and offers tour.
     await wrapper.find('.btn-primary').trigger('click')
     await flushPromises()
     expect(wrapper.find('.step-label').text()).toBe('Step 5 of 5')
@@ -2540,7 +2484,6 @@ describe('onboarding & guided tour', () => {
     expect(localStorage.getItem('mapera.tour.v1')).toBeNull()
     expect(wrapper.find('.tour-offer').exists()).toBe(true)
 
-    // Skip persistence across remount.
     wrapper.unmount()
     activeWrapper = null
     activePinia = null
@@ -2671,7 +2614,6 @@ describe('onboarding & guided tour', () => {
     expect(localStorage.getItem('mapera.tour.v1')).toBe('done')
     expect(wrapper.find('.tour-toast').text()).toContain('Tour finished · Replay in More → App guide')
 
-    // Replay from More → App guide and verify Skip tour.
     await router.push('/more')
     await flushPromises()
     await wrapper.find('[data-tour-id="more-replay"]').trigger('click')
