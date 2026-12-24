@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { RouterLink } from 'vue-router';
-import { exportTextFile } from '../backup/fileTransfer';
+import { exportTransactionsCsvFile } from '../backup/fileTransfer';
 import CategoryIcon from '../components/CategoryIcon.vue';
+import PrivacyPolicySheet from '../components/PrivacyPolicySheet.vue';
 import { useLedgerStore } from '../stores/ledger';
 import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
@@ -12,6 +13,7 @@ const store = useLedgerStore();
 const onboarding = useOnboardingStore();
 const theme = useThemeStore();
 const csvNotice = ref<string | null>(null);
+const privacyOpen = ref(false);
 
 const THEMES: Array<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
@@ -24,20 +26,16 @@ async function exportCsv(): Promise<void> {
   try {
     const csv = await store.exportTransactionsCsv();
     const stamp = store.today || new Date().toISOString().slice(0, 10);
-    const filename = `mapera-transactions-${stamp}.csv`;
-    const outcome = await exportTextFile(filename, csv, 'text/csv;charset=utf-8');
-    csvNotice.value = outcome === 'shared' ? `Ready to save ${filename}.` : `Downloaded ${filename}.`;
+    const { notice } = await exportTransactionsCsvFile(csv, stamp);
+    csvNotice.value = notice;
   } catch {
     csvNotice.value = 'Could not export CSV.';
   }
 }
-</script>
-
-<template>
+</script><template>
   <main class="screen">
     <h1 class="title">More</h1>
 
-    <!-- Division 1: Money & Setup -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Money &amp; Setup</h2>
@@ -78,7 +76,6 @@ async function exportCsv(): Promise<void> {
       </nav>
     </section>
 
-    <!-- Division 2: Everyday Tools -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Everyday Tools</h2>
@@ -97,7 +94,6 @@ async function exportCsv(): Promise<void> {
       </nav>
     </section>
 
-    <!-- Division 3: Appearance -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Appearance</h2>
@@ -123,7 +119,6 @@ async function exportCsv(): Promise<void> {
       </div>
     </section>
 
-    <!-- Division 4: Security & Data -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Security &amp; Data</h2>
@@ -175,7 +170,6 @@ async function exportCsv(): Promise<void> {
       </nav>
     </section>
 
-    <!-- Division 5: Support -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Support</h2>
@@ -191,10 +185,25 @@ async function exportCsv(): Promise<void> {
           </span>
           <CategoryIcon name="arrow-right" :size="17" class="chevron" />
         </RouterLink>
+
+        <button type="button" class="row" @click="privacyOpen = true">
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon name="shield" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">Privacy policy</span>
+              <span class="row-sub">Offline-only, no data collected</span>
+            </span>
+          </span>
+          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
+        </button>
       </nav>
     </section>
 
     <p v-if="csvNotice !== null" class="notice">{{ csvNotice }}</p>
+
+    <Transition name="sheet">
+      <PrivacyPolicySheet v-if="privacyOpen" @close="privacyOpen = false" />
+    </Transition>
   </main>
 </template>
 
