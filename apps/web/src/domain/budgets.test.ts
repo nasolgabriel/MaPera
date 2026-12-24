@@ -41,8 +41,8 @@ describe('categorySpent — spent(c,t) §8.4', () => {
   it('sums only expenses of that category in that month', () => {
     const txns = [
       expense('t1', 900000, 'cat-food', '2026-07-05'),
-      expense('t2', 50000, 'cat-food', '2026-06-30'), // wrong month
-      expense('t3', 450000, 'cat-transport', '2026-07-06'), // wrong category
+      expense('t2', 50000, 'cat-food', '2026-06-30'),
+      expense('t3', 450000, 'cat-transport', '2026-07-06'),
     ];
     expect(categorySpent(accounts, txns, 'cat-food', MONTH)).toBe(900000);
   });
@@ -70,8 +70,8 @@ describe('budgetConsumed — hub ring gauge (§6 / §8.4)', () => {
   it('ignores spend in categories without a cap (uncategorized never inflates the gauge)', () => {
     const txns = [
       expense('t1', 200000, 'cat-food', '2026-07-05'),
-      expense('t2', 999999, 'cat-fun', '2026-07-05'), // no cap
-      expense('t3', 999999, null, '2026-07-05'), // uncategorized
+      expense('t2', 999999, 'cat-fun', '2026-07-05'),
+      expense('t3', 999999, null, '2026-07-05'),
     ];
     const budgets = [budget('b1', 'cat-food', 1000000)];
     expect(budgetConsumed(accounts, txns, budgets, MONTH)).toBe(0.2);
@@ -94,7 +94,6 @@ describe('budgetConsumed — hub ring gauge (§6 / §8.4)', () => {
   });
 });
 
-// Seed-shaped fixture: caps ₱15,000, budgeted spend ₱13,500.
 const seedTxns = [
   expense('t1', 900000, 'cat-food', '2026-07-05'),
   expense('t2', 450000, 'cat-transport', '2026-07-06'),
@@ -160,9 +159,9 @@ describe('spentByCategory — donut slices + invariant 3', () => {
   const txns = [
     expense('t1', 900000, 'cat-food', '2026-07-05'),
     expense('t2', 450000, 'cat-transport', '2026-07-06'),
-    expense('t3', 18000, null, '2026-07-08'), // uncategorized
-    expense('t4', 50000, 'cat-food', '2026-06-30'), // other month
-    expense('t5', 77777, 'cat-food', '2026-07-09', 'a2'), // archived account
+    expense('t3', 18000, null, '2026-07-08'),
+    expense('t4', 50000, 'cat-food', '2026-06-30'),
+    expense('t5', 77777, 'cat-food', '2026-07-09', 'a2'),
     { ...expense('t6', 500000, 'cat-salary', '2026-07-01'), kind: 'income' as const },
     { ...expense('t7', 200000, null, '2026-07-02'), kind: 'transfer' as const, to_account_id: 'a2' },
   ];
@@ -190,13 +189,13 @@ describe('spentByCategory — donut slices + invariant 3', () => {
 describe('budgetDonutSummary — BUG-013', () => {
   it('keeps spentPct consistent with budgetRemaining & budgetConsumed when uncapped/uncategorized spend exists', () => {
     const txns = [
-      expense('t1', 500000, 'cat-food', '2026-07-05'),       // capped: ₱5,000
-      expense('t2', 300000, 'cat-fun', '2026-07-06'),        // uncapped: ₱3,000
-      expense('t3', 200000, null, '2026-07-07'),             // uncategorized: ₱2,000
+      expense('t1', 500000, 'cat-food', '2026-07-05'),
+      expense('t2', 300000, 'cat-fun', '2026-07-06'),
+      expense('t3', 200000, null, '2026-07-07'),
     ];
     const budgets = [
       budget('b1', 'cat-food', 1000000, MONTH),
-      budget('b-prev', 'cat-fun', 500000, '2026-06'), // other month — must be ignored
+      budget('b-prev', 'cat-fun', 500000, '2026-06'),
     ];
     const cap = totalCap(budgets, MONTH);
     const slices = spentByCategory(accounts, txns, MONTH);
@@ -207,7 +206,6 @@ describe('budgetDonutSummary — BUG-013', () => {
     expect(summary.spentPct).toBe(Math.round(budgetConsumed(accounts, txns, budgets, MONTH)! * 100));
     expect(summary.spentPct).toBe(50);
     expect(budgetRemaining(accounts, txns, budgets, MONTH)).toBe(500000);
-    // Slice fractions divide by max(capTotal, totalSpent) = 1,000,000
     expect(summary.slices.find((s) => s.category_id === 'cat-food')!.fraction).toBeCloseTo(0.5);
     expect(summary.slices.find((s) => s.category_id === null)!.fraction).toBeCloseTo(0.2);
   });

@@ -1,8 +1,9 @@
 import type { Account, Budget, Sweep, Transaction } from '../db/repositories/types';
 import { addDays, isoWeekdayIndex } from './calendar';
 import { budgetRemaining } from './budgets';
+import { earliestMonth, monthIndex, monthOf, shiftMonth } from './dates';
 import { accountsById, savingsFlow } from './stats';
-import { totalSavedAsOf } from './statistics';
+import { cumulativeSavingsForMonths } from './statistics';
 
 export const MILESTONE_STEPS: readonly number[] = [
   1000000, 5000000, 10000000, 25000000, 50000000, 100000000,
@@ -10,21 +11,13 @@ export const MILESTONE_STEPS: readonly number[] = [
 
 export const STREAK_HISTORY_WEEKS = 8;
 
-function daysBetween(from: string, to: string): number {
-  const a = Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, Number(from.slice(8, 10)));
-  const b = Date.UTC(Number(to.slice(0, 4)), Number(to.slice(5, 7)) - 1, Number(to.slice(8, 10)));
-  return Math.round((b - a) / 86400000);
-}
+const MS_PER_DAY = 86_400_000;
 
-function monthIndex(month: string): number {
-  const [y, m] = month.split('-').map(Number);
-  return y! * 12 + (m! - 1);
-}
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(y!, m! - 1 + delta, 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+function utcDayNum(iso: string): number {
+  return (
+    Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))) /
+    MS_PER_DAY
+  );
 }
 
 export function isoWeekStart(date: string): string {
@@ -36,10 +29,13 @@ export function isoWeekEnd(date: string): string {
 }
 
 export function isoWeekKey(date: string): string {
-  const thursday = addDays(isoWeekStart(date), 3);
-  const year = thursday.slice(0, 4);
-  const firstThursday = addDays(isoWeekStart(`${year}-01-04`), 3);
-  const week = Math.floor(daysBetween(firstThursday, thursday) / 7) + 1;
+  const day = utcDayNum(date);
+  const isoDow = (((day + 3) % 7) + 7) % 7;
+  const thu = day - isoDow + 3;
+  const year = new Date(thu * MS_PER_DAY).getUTCFullYear();
+  const jan4 = Date.UTC(year, 0, 4) / MS_PER_DAY;
+  const firstThu = jan4 - ((((jan4 + 3) % 7) + 7) % 7) + 3;
+  const week = Math.floor((thu - firstThu) / 7) + 1;
   return `${year}-W${String(week).padStart(2, '0')}`;
 }
 
@@ -70,6 +66,7 @@ export interface StreakInfo {
 }
 
 export function sweptWeekKeys(sweeps: Sweep[], transactions: Transaction[]): Set<string> {
+  if (sweeps.length === 0) return new Set();
   const byId = new Map(transactions.map((t) => [t.id, t]));
   const keys = new Set<string>();
   for (const s of sweeps) {
@@ -131,15 +128,6 @@ export interface MilestoneRow {
   next: boolean;
 }
 
-function earliestMonth(transactions: Transaction[]): string | null {
-  let earliest: string | null = null;
-  for (const t of transactions) {
-    const m = t.date.slice(0, 7);
-    if (earliest === null || m < earliest) earliest = m;
-  }
-  return earliest;
-}
-
 export function milestones(
   accounts: Account[],
   transactions: Transaction[],
@@ -151,7 +139,8 @@ export function milestones(
   if (start !== null && start <= currentMonth) {
     for (let m = start; m <= currentMonth; m = shiftMonth(m, 1)) months.push(m);
   }
-  const saved = months.map((m) => ({ month: m, total: totalSavedAsOf(accounts, transactions, m) }));
+  const totalsByMonth = cumulativeSavingsForMonths(accounts, transactions, months);
+  const saved = months.map((m) => ({ month: m, total: totalsByMonth.get(m) ?? 0 }));
   const current = saved.length === 0 ? 0 : saved[saved.length - 1]!.total;
 
   let baseline = months[0] ?? null;
@@ -194,7 +183,7 @@ export function sweepOffer(
   todayISO: string,
   sweptMonths: ReadonlySet<string> = new Set(),
 ): SweepOffer | null {
-  const month = shiftMonth(todayISO.slice(0, 7), -1);
+  const month = shiftMonth(monthOf(todayISO), -1);
   if (sweptMonths.has(month)) return null;
   const leftover = budgetRemaining(accounts, transactions, budgets, month);
   if (leftover <= 0) return null;

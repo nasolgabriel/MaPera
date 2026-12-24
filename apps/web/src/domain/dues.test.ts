@@ -28,8 +28,6 @@ function txn(p: Partial<Transaction> & Pick<Transaction, 'id' | 'recurring_id' |
   };
 }
 
-// The seeded July scene (wireframe B2): 3 dues = ₱2,998, an annual landing in August, an
-// auto-transfer that must NOT count as a due.
 const netflix = rec({ id: 'r-netflix', template: tmplJson({ amount: 54900, kind: 'expense', account_id: 'acc-cash', note: 'Netflix' }), kind: 'subscription', next_due: '2026-07-15' });
 const spotify = rec({ id: 'r-spotify', template: tmplJson({ amount: 14900, kind: 'expense', account_id: 'acc-cash', note: 'Spotify' }), kind: 'subscription', next_due: '2026-07-20' });
 const loan = rec({ id: 'r-loan', template: tmplJson({ amount: 230000, kind: 'expense', account_id: 'acc-cash', note: 'Gadget loan', total_payments: 24 }), kind: 'loan', next_due: '2026-07-30', remaining_payments: 10 });
@@ -56,12 +54,12 @@ describe('parseRecurringTemplate (§7.1 JSON-as-text, never eval)', () => {
 
   it('rejects malformed input', () => {
     expect(parseRecurringTemplate('not json')).toBeNull();
-    expect(parseRecurringTemplate('[]')).toBeNull(); // array, not an object
-    expect(parseRecurringTemplate('{"kind":"expense","account_id":"a"}')).toBeNull(); // no amount
-    expect(parseRecurringTemplate('{"amount":10.5,"kind":"expense","account_id":"a"}')).toBeNull(); // non-integer centavos
-    expect(parseRecurringTemplate('{"amount":-5,"kind":"expense","account_id":"a"}')).toBeNull(); // negative
-    expect(parseRecurringTemplate('{"amount":10,"kind":"gift","account_id":"a"}')).toBeNull(); // bad kind
-    expect(parseRecurringTemplate('{"amount":10,"kind":"expense"}')).toBeNull(); // no account_id
+    expect(parseRecurringTemplate('[]')).toBeNull();
+    expect(parseRecurringTemplate('{"kind":"expense","account_id":"a"}')).toBeNull();
+    expect(parseRecurringTemplate('{"amount":10.5,"kind":"expense","account_id":"a"}')).toBeNull();
+    expect(parseRecurringTemplate('{"amount":-5,"kind":"expense","account_id":"a"}')).toBeNull();
+    expect(parseRecurringTemplate('{"amount":10,"kind":"gift","account_id":"a"}')).toBeNull();
+    expect(parseRecurringTemplate('{"amount":10,"kind":"expense"}')).toBeNull();
     expect(parseRecurringTemplate('{"amount":10,"kind":"expense","account_id":"a","total_payments":2.5}')).toBeNull();
     expect(parseRecurringTemplate('{"amount":10,"kind":"expense","account_id":"a","note":42}')).toBeNull();
   });
@@ -70,12 +68,12 @@ describe('parseRecurringTemplate (§7.1 JSON-as-text, never eval)', () => {
 describe('nextDueAfter', () => {
   it('advances one month, preserving the day', () => {
     expect(nextDueAfter('2026-07-15', 'monthly')).toBe('2026-08-15');
-    expect(nextDueAfter('2026-12-31', 'monthly')).toBe('2027-01-31'); // year rollover
+    expect(nextDueAfter('2026-12-31', 'monthly')).toBe('2027-01-31');
   });
 
   it('clamps the day into a shorter month', () => {
     expect(nextDueAfter('2026-01-31', 'monthly')).toBe('2026-02-28');
-    expect(nextDueAfter('2028-01-31', 'monthly')).toBe('2028-02-29'); // leap
+    expect(nextDueAfter('2028-01-31', 'monthly')).toBe('2028-02-29');
   });
 
   it('advances custom cadence by interval months (annual default 12)', () => {
@@ -88,14 +86,14 @@ describe('nextDueAfter', () => {
 describe('dueThisMonth (§8.5)', () => {
   it('lists non-transfer dues scheduled in the month; excludes auto-transfers', () => {
     const rows = dueThisMonth(all, [], '2026-07');
-    expect(rows.map((r) => r.id)).toEqual(['r-netflix', 'r-spotify', 'r-loan']); // no google (Aug), no auto-transfer
-    expect(duesTotal(rows)).toBe(299800); // ₱2,998
+    expect(rows.map((r) => r.id)).toEqual(['r-netflix', 'r-spotify', 'r-loan']);
+    expect(duesTotal(rows)).toBe(299800);
   });
 
   it('carries loan progress for the "14 of 24" read', () => {
     const row = dueThisMonth([loan], [], '2026-07')[0]!;
     expect(row.loanTotal).toBe(24);
-    expect(row.loanRemaining).toBe(10); // 24 − 10 = 14 paid
+    expect(row.loanRemaining).toBe(10);
     expect(row.name).toBe('Gadget loan');
   });
 
@@ -104,11 +102,11 @@ describe('dueThisMonth (§8.5)', () => {
     const rows = dueThisMonth(all, [paidTxn], '2026-07');
     expect(rows.find((r) => r.id === 'r-netflix')!.paid).toBe(true);
     expect(rows.find((r) => r.id === 'r-spotify')!.paid).toBe(false);
-    expect(stillDue(rows)).toBe(244900); // ₱2,449 — Netflix cleared
+    expect(stillDue(rows)).toBe(244900);
   });
 
   it('recovers an auto-posted due whose next_due has rolled to next month via its linked txn', () => {
-    const rolled = rec({ ...netflix, next_due: '2026-08-15' }); // engine advanced it
+    const rolled = rec({ ...netflix, next_due: '2026-08-15' });
     const linked = txn({ id: 't2', recurring_id: 'r-netflix', date: '2026-07-15', amount: 54900 });
     const rows = dueThisMonth([rolled], [linked], '2026-07');
     expect(rows).toHaveLength(1);
@@ -133,15 +131,12 @@ describe('dueThisMonth (§8.5)', () => {
       amount: 230000,
     });
 
-    // Final payment month (July): linked txn keeps it visible as paid: true.
     const julyRows = dueThisMonth([paidOffLoan], [finalTxn], '2026-07');
     expect(julyRows).toHaveLength(1);
     expect(julyRows[0]).toMatchObject({ id: paidOffLoan.id, paid: true, loanRemaining: 0 });
 
-    // Subsequent month (August): next_due is 2026-08-30, no linked txn, remaining_payments <= 0 → excluded.
     expect(dueThisMonth([paidOffLoan], [finalTxn], '2026-08')).toEqual([]);
 
-    // Negative remaining_payments with !linked is also excluded.
     expect(dueThisMonth([{ ...paidOffLoan, remaining_payments: -1 }], [], '2026-08')).toEqual([]);
   });
 
@@ -167,10 +162,8 @@ describe('dueThisMonth (§8.5)', () => {
       next_due: '2026-07-18',
     });
 
-    // Unlinked dues referencing an archived account are skipped
     expect(dueThisMonth([netflix, archivedFrom, archivedTo], [], '2026-07', accounts).map((r) => r.id)).toEqual(['r-netflix']);
 
-    // Already-linked historical due in the month remains visible as paid
     const linked = txn({ id: 't-hist', recurring_id: 'r-arch-from', date: '2026-07-15', amount: 54900 });
     const withLinked = dueThisMonth([netflix, archivedFrom, archivedTo], [linked], '2026-07', accounts);
     expect(withLinked.map((r) => ({ id: r.id, paid: r.paid }))).toEqual([
@@ -183,8 +176,8 @@ describe('dueThisMonth (§8.5)', () => {
 describe('dueNextMonth (§8.5 projection + diff note)', () => {
   it('projects monthlies + loan forward and adds the annual anniversary', () => {
     const next = dueNextMonth(all, '2026-07');
-    expect(next.total).toBe(397700); // ₱3,977 = 2,998 + Google One 979
-    expect(next.delta).toBe(97900); // +₱979
+    expect(next.total).toBe(397700);
+    expect(next.delta).toBe(97900);
     expect(next.reason).toBe('Google One lands in August');
   });
 

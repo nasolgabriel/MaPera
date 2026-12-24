@@ -6,8 +6,10 @@ export const BACKGROUND_GRACE_MS = 30_000;
 
 const COOLDOWN_LADDER_MS = [30_000, 60_000, 300_000, 900_000, 3_600_000] as const;
 
+const PIN_RE = new RegExp(`^\\d{${PIN_LENGTH}}$`);
+
 export function isValidPin(pin: string): boolean {
-  return new RegExp(`^\\d{${PIN_LENGTH}}$`).test(pin);
+  return PIN_RE.test(pin);
 }
 
 export function cooldownMs(failedAttempts: number): number {

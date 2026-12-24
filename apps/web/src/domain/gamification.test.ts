@@ -14,7 +14,7 @@ import {
   visibleMilestones,
 } from './gamification';
 
-const TODAY = '2026-07-14'; // Tuesday of 2026-W29
+const TODAY = '2026-07-14';
 
 const cash: Account = {
   id: 'acc-cash', name: 'Cash', type: 'cash', starting_balance: 0, essence_color: '#1E3A6E',
@@ -45,21 +45,21 @@ function spend(id: string, amount: number, date: string, category_id: string): T
 
 describe('ISO weeks (§3 — Monday start, the same weeks the calendar uses)', () => {
   it('starts weeks on Monday and ends them on Sunday', () => {
-    expect(isoWeekStart('2026-07-13')).toBe('2026-07-13'); // Monday
-    expect(isoWeekStart('2026-07-14')).toBe('2026-07-13'); // Tuesday
-    expect(isoWeekStart('2026-07-19')).toBe('2026-07-13'); // Sunday belongs to the same week
+    expect(isoWeekStart('2026-07-13')).toBe('2026-07-13');
+    expect(isoWeekStart('2026-07-14')).toBe('2026-07-13');
+    expect(isoWeekStart('2026-07-19')).toBe('2026-07-13');
     expect(isoWeekEnd('2026-07-14')).toBe('2026-07-19');
-    expect(isoWeekStart('2026-07-20')).toBe('2026-07-20'); // next Monday
+    expect(isoWeekStart('2026-07-20')).toBe('2026-07-20');
   });
 
   it('numbers weeks by the ISO week-numbering year, not the calendar year', () => {
     expect(isoWeekKey('2026-07-14')).toBe('2026-W29');
-    expect(isoWeekKey('2026-01-01')).toBe('2026-W01'); // Thursday → week 1 of 2026
-    expect(isoWeekKey('2025-12-29')).toBe('2026-W01'); // Monday of that same week
-    expect(isoWeekKey('2026-12-31')).toBe('2026-W53'); // 2026 is a 53-week year
-    expect(isoWeekKey('2027-01-01')).toBe('2026-W53'); // Friday still in 2026-W53
+    expect(isoWeekKey('2026-01-01')).toBe('2026-W01');
+    expect(isoWeekKey('2025-12-29')).toBe('2026-W01');
+    expect(isoWeekKey('2026-12-31')).toBe('2026-W53');
+    expect(isoWeekKey('2027-01-01')).toBe('2026-W53');
     expect(isoWeekKey('2027-01-04')).toBe('2027-W01');
-    expect(isoWeekKey('2021-01-01')).toBe('2020-W53'); // rolls back a year
+    expect(isoWeekKey('2021-01-01')).toBe('2020-W53');
   });
 });
 
@@ -104,10 +104,10 @@ describe('streak (§7.4 — weekly, savings-centered)', () => {
     const info = streak(
       accounts,
       [
-        save('t1', 100000, '2026-06-22'), // W26
-        save('t2', 100000, '2026-06-30'), // W27
-        save('t3', 100000, '2026-07-09'), // W28
-        save('t4', 100000, '2026-07-14'), // W29 (today)
+        save('t1', 100000, '2026-06-22'),
+        save('t2', 100000, '2026-06-30'),
+        save('t3', 100000, '2026-07-09'),
+        save('t4', 100000, '2026-07-14'),
       ],
       TODAY,
     );
@@ -119,9 +119,9 @@ describe('streak (§7.4 — weekly, savings-centered)', () => {
     const info = streak(
       accounts,
       [
-        save('t1', 100000, '2026-06-22'), // W26
-        save('t2', 100000, '2026-06-30'), // W27
-        save('t4', 100000, '2026-07-14'), // W29
+        save('t1', 100000, '2026-06-22'),
+        save('t2', 100000, '2026-06-30'),
+        save('t4', 100000, '2026-07-14'),
       ],
       TODAY,
     );
@@ -133,9 +133,9 @@ describe('streak (§7.4 — weekly, savings-centered)', () => {
     const info = streak(
       accounts,
       [
-        save('t1', 100000, '2026-06-22'), // W26
-        save('t2', 100000, '2026-06-30'), // W27
-        save('t3', 100000, '2026-07-09'), // W28
+        save('t1', 100000, '2026-06-22'),
+        save('t2', 100000, '2026-06-30'),
+        save('t3', 100000, '2026-07-09'),
       ],
       TODAY,
     );
@@ -147,9 +147,9 @@ describe('streak (§7.4 — weekly, savings-centered)', () => {
     const info = streak(
       accounts,
       [
-        save('t1', 100000, '2026-07-06'), // W28
-        save('t2', 100000, '2026-07-14'), // W29
-        withdraw('t3', 100000, '2026-07-15'), // W29 nets back to 0
+        save('t1', 100000, '2026-07-06'),
+        save('t2', 100000, '2026-07-14'),
+        withdraw('t3', 100000, '2026-07-15'),
       ],
       TODAY,
     );
@@ -161,9 +161,9 @@ describe('streak (§7.4 — weekly, savings-centered)', () => {
     const info = streak(
       accounts,
       [
-        save('t1', 100000, '2026-06-30'), // W27
-        save('t2', 100000, '2026-07-06'), // W28
-        withdraw('t3', 100000, '2026-07-08'), // W28 nets back to 0 — the break
+        save('t1', 100000, '2026-06-30'),
+        save('t2', 100000, '2026-07-06'),
+        withdraw('t3', 100000, '2026-07-08'),
       ],
       TODAY,
     );
@@ -175,7 +175,7 @@ describe('streak (§7.4 — weekly, savings-centered)', () => {
     const txns = [save('t1', 100000, '2026-07-09'), save('t2', 120000, '2026-07-14')];
     const swept = new Set(['2026-W29']);
     const info = streak(accounts, txns, TODAY, swept);
-    expect(info.weeks).toBe(3); // W28 = 1, W29 swept = 2
+    expect(info.weeks).toBe(3);
     expect(info.history).toHaveLength(2);
     expect(info.history[1]!.swept).toBe(true);
   });
@@ -244,11 +244,11 @@ describe('milestones (§7.4 — growth milestones with time-to-reach)', () => {
   it('measures each milestone from the previous one, not from the start', () => {
     const rows = milestones(
       accounts,
-      [...history, save('m4', 4000000, '2026-06-05')], // crosses ₱50k in June
+      [...history, save('m4', 4000000, '2026-06-05')],
       '2026-06',
     );
-    expect(rows[0]).toMatchObject({ reachedMonth: '2026-04', monthsTaken: 2 }); // Feb → Apr
-    expect(rows[1]).toMatchObject({ reachedMonth: '2026-06', monthsTaken: 2 }); // Apr → Jun
+    expect(rows[0]).toMatchObject({ reachedMonth: '2026-04', monthsTaken: 2 });
+    expect(rows[1]).toMatchObject({ reachedMonth: '2026-06', monthsTaken: 2 });
   });
 
   it('shows the reached ones, the next, and one locked (wireframe C3)', () => {

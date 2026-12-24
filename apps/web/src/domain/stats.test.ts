@@ -28,7 +28,6 @@ function txn(p: Partial<Transaction> & Pick<Transaction, 'id' | 'amount' | 'kind
   };
 }
 
-// The §8.1 worked example (mirrors db/seed.ts): I=₱20,000 / E=₱13,500 → cash_flow +₱6,500.
 const seedBank = acc('bank', 'bank');
 const seedCash = acc('cash', 'cash');
 const seedAccounts = [seedBank, seedCash];
@@ -50,8 +49,8 @@ describe('savings-flagged classification (§6.3 / §8.1)', () => {
 
 describe('balances & cash flow (§8.1)', () => {
   it('accountBalance = starting + inflows − outflows', () => {
-    expect(accountBalance(seedBank, seedTxns)).toBe(2000000 - 900000); // bank
-    expect(accountBalance(seedCash, seedTxns)).toBe(-450000); // cash
+    expect(accountBalance(seedBank, seedTxns)).toBe(2000000 - 900000);
+    expect(accountBalance(seedCash, seedTxns)).toBe(-450000);
   });
 
   it('cash_flow of the worked example is +₱6,500.00 (650000 centavos)', () => {
@@ -63,7 +62,7 @@ describe('balances & cash flow (§8.1)', () => {
   it('total_saved counts only savings-flagged active accounts', () => {
     const accounts = [acc('bank', 'bank', 100000), acc('cash', 'cash', 50000), acc('inv', 'investment', 20000)];
     expect(totalBalance(accounts, [])).toBe(170000);
-    expect(totalSaved(accounts, [])).toBe(120000); // bank + investment, not cash
+    expect(totalSaved(accounts, [])).toBe(120000);
   });
 
   it('archived accounts are excluded from all sums (§8 notation)', () => {
@@ -81,7 +80,7 @@ describe('S_net & free_cash_flow (§8.1 / §7.2)', () => {
       txn({ id: 't1', amount: 300000, kind: 'transfer', account_id: 'cash', to_account_id: 'bank', date: '2026-07-02' }),
       txn({ id: 't2', amount: 100000, kind: 'transfer', account_id: 'bank', to_account_id: 'cash', date: '2026-07-03' }),
     ];
-    expect(sNet(accounts, t, '2026-07')).toBe(200000); // 300000 in − 100000 out
+    expect(sNet(accounts, t, '2026-07')).toBe(200000);
   });
 
   it('regular↔regular and savings↔savings transfers count in nothing', () => {
@@ -104,8 +103,6 @@ describe('S_net & free_cash_flow (§8.1 / §7.2)', () => {
     expect(freeCashFlow(accounts, t, '2026-07')).toBe(1100000);
   });
 });
-
-// ── §8.8 invariants that A3 must implement ──
 
 describe('invariant 1 — transfers conserve total_balance', () => {
   it('Δsource + Δdestination = 0 and total_balance is unchanged by a transfer', () => {
@@ -147,7 +144,6 @@ describe('invariant 6 — backdated transactions re-bucket into the right month'
     expect(income(accounts, t, '2026-06')).toBe(500000);
     expect(income(accounts, t, '2026-07')).toBe(2000000);
     expect(cashFlow(accounts, t, '2026-06')).toBe(500000);
-    // total_balance is date-agnostic: both entries always counted.
     expect(totalBalance(accounts, t)).toBe(2500000);
   });
 });
@@ -155,7 +151,7 @@ describe('invariant 6 — backdated transactions re-bucket into the right month'
 describe('momChange — §8.7 trends', () => {
   it('is the signed percentage change vs the previous period', () => {
     expect(momChange(110, 100)).toBeCloseTo(10);
-    expect(momChange(92, 100)).toBeCloseTo(-8); // "▼ 8% vs last week"
+    expect(momChange(92, 100)).toBeCloseTo(-8);
   });
 
   it('uses |previous| so a negative baseline keeps the direction readable', () => {

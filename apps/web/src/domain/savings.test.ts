@@ -30,7 +30,7 @@ function goal(p: Partial<Goal> & Pick<Goal, 'target_amount' | 'saved_amount'>): 
 
 describe('savingsRate (§8.2, invariants 5 & 9)', () => {
   it('computes S_net/I × 100 for a normal month', () => {
-    const r = savingsRate(300000, 2000000)!; // 15% of income
+    const r = savingsRate(300000, 2000000)!;
     expect(r.pct).toBe(15);
     expect(r.capped).toBe(false);
     expect(r.level).toBe('Gold');
@@ -41,14 +41,14 @@ describe('savingsRate (§8.2, invariants 5 & 9)', () => {
   });
 
   it('caps display at 100 with a flag when the raw rate exceeds it — invariant 9', () => {
-    const r = savingsRate(3000000, 2000000)!; // 150% raw
+    const r = savingsRate(3000000, 2000000)!;
     expect(r.pct).toBe(100);
     expect(r.capped).toBe(true);
     expect(r.level).toBe('Gold');
   });
 
   it('lets negative rates (net withdrawal) pass through uncapped', () => {
-    const r = savingsRate(-100000, 2000000)!; // −5%
+    const r = savingsRate(-100000, 2000000)!;
     expect(r.pct).toBe(-5);
     expect(r.capped).toBe(false);
     expect(r.level).toBe('Bronze');
@@ -72,8 +72,6 @@ describe('savingsLevel boundaries (§7.4)', () => {
 
 describe('avgContribution (§8.2)', () => {
   const accounts = [acc('cash', 'cash'), acc('bank', 'bank')];
-  // May: I=10,000, contribution 2,000 (cash→bank). June: I=10,000, contribution 4,000.
-  // July: I=0 (no income) but a 6,000 contribution — must be SKIPPED (I=0 month).
   const txns = [
     txn({ id: 'iM', amount: 1000000, kind: 'income', account_id: 'bank', date: '2026-05-01' }),
     txn({ id: 'cM', amount: 200000, kind: 'transfer', account_id: 'cash', to_account_id: 'bank', date: '2026-05-10' }),
@@ -83,7 +81,6 @@ describe('avgContribution (§8.2)', () => {
   ];
 
   it('averages S_net over the last 3 months, skipping I=0 months', () => {
-    // July skipped (I=0); mean of May 2,000 and June 4,000 = 3,000 = 300000 centavos.
     expect(avgContribution(accounts, txns, '2026-07')).toBe(300000);
   });
 
@@ -105,7 +102,6 @@ describe('goal helpers + projection (§8.2)', () => {
   });
 
   it('projects today + ceil(remaining / avg) months', () => {
-    // remaining 18,700; avg 4,000/mo → ceil(4.675) = 5 months from July → Dec 2026.
     const g = goal({ target_amount: 3000000, saved_amount: 1130000 });
     expect(projectedGoalMonth(g, 400000, '2026-07-24')).toBe('2026-12');
   });

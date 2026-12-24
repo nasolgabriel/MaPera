@@ -7,7 +7,6 @@ const transportCap: SplitBucket = { target: { type: 'budget', category_id: 'cat-
 const bpiFixed: SplitBucket = { target: { type: 'account', account_id: 'acc-bank' }, mode: 'fixed', value: 200000 };
 
 describe('allocateSplit', () => {
-  // B4 accept criterion: split of seed salary allocates exactly, in centavos.
   it('splits the seed salary exactly in centavos (50% + 25% + ₱2,000 fixed)', () => {
     const result = allocateSplit(2000000, [foodCap, transportCap, bpiFixed]);
     expect(result.allocations.map((a) => a.amount)).toEqual([1000000, 500000, 200000]);
@@ -16,7 +15,6 @@ describe('allocateSplit', () => {
   });
 
   it('always reconciles: Σ allocations + leftFree ≡ income, dust never invented', () => {
-    // 3 × 3,333bp on a prime centavo amount — floor drops sub-centavo dust into leftFree.
     const third: SplitBucket = { target: { type: 'budget', category_id: 'c' }, mode: 'percent', value: 3333 };
     const income = 1000003;
     const result = allocateSplit(income, [third, third, third]);
@@ -48,11 +46,11 @@ describe('parsePresetBuckets', () => {
 
   it('rejects malformed input', () => {
     expect(parsePresetBuckets('not json')).toBeNull();
-    expect(parsePresetBuckets('{"a":1}')).toBeNull(); // not an array
-    expect(parsePresetBuckets('[{"mode":"percent","value":5000}]')).toBeNull(); // no target
+    expect(parsePresetBuckets('{"a":1}')).toBeNull();
+    expect(parsePresetBuckets('[{"mode":"percent","value":5000}]')).toBeNull();
     expect(parsePresetBuckets('[{"target":{"type":"budget","category_id":"c"},"mode":"half","value":1}]')).toBeNull();
-    expect(parsePresetBuckets('[{"target":{"type":"budget","category_id":"c"},"mode":"fixed","value":10.5}]')).toBeNull(); // non-integer centavos
-    expect(parsePresetBuckets('[{"target":{"type":"goal","goal_id":"g"},"mode":"fixed","value":1}]')).toBeNull(); // goals are B5
+    expect(parsePresetBuckets('[{"target":{"type":"budget","category_id":"c"},"mode":"fixed","value":10.5}]')).toBeNull();
+    expect(parsePresetBuckets('[{"target":{"type":"goal","goal_id":"g"},"mode":"fixed","value":1}]')).toBeNull();
   });
 });
 
