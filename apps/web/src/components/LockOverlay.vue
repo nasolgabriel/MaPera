@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import BrandMark from './BrandMark.vue';
 import PinPad from './PinPad.vue';
 import { useLockStore } from '../stores/lock';
 import { formatCooldown } from '../domain/lock';
@@ -33,7 +34,7 @@ onMounted(() => {
   <div class="lock" role="dialog" aria-modal="true" aria-label="MaPera is locked">
     <div class="spacer-top" />
 
-    <div class="mark" aria-hidden="true">₱</div>
+    <BrandMark class="mark" :size="64" shape="circle" />
     <h1 class="wordmark">MaPera</h1>
 
     <PinPad
@@ -74,17 +75,6 @@ onMounted(() => {
 }
 .mark {
   flex: none;
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  box-shadow: 0 0 0 3px var(--color-accent);
-  color: var(--color-accent);
-  font-weight: 800;
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
 }
 .wordmark {
   margin: 0;

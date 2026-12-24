@@ -4,22 +4,39 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z"
-        android:strokeWidth="4.5"
-        android:strokeColor="#F6B51E" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M46,69 V38 H57 C63,38 66.5,41.6 66.5,46.8 C66.5,52 63,55.5 57,55.5 H46"
-        android:strokeWidth="4.5"
-        android:strokeColor="#FCFCFD"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M40,44.5 H68 M40,50.5 H68"
-        android:strokeWidth="3.2"
-        android:strokeColor="#F6B51E"
-        android:strokeLineCap="round" />
+    <group
+        android:translateX="15.6"
+        android:translateY="15.6"
+        android:scaleX="1.2"
+        android:scaleY="1.2">
+        <!-- Opened back folio cover -->
+        <path
+            android:fillColor="#8FB2ED"
+            android:fillAlpha="0.32"
+            android:pathData="M17.5,15 h29 a5.5,5.5 0 0,1 5.5,5.5 v23 a5.5,5.5 0 0,1 -5.5,5.5 h-29 a5.5,5.5 0 0,1 -5.5,-5.5 v-23 a5.5,5.5 0 0,1 5.5,-5.5 z" />
+        <!-- Golden credit card emerging from top-left slot -->
+        <path
+            android:fillColor="#F6B51E"
+            android:pathData="M18.5,13 h17 a3,3 0 0,1 3,3 v11 a3,3 0 0,1 -3,3 h-17 a3,3 0 0,1 -3,-3 v-11 a3,3 0 0,1 3,-3 z" />
+        <!-- Card EMV chip detail -->
+        <path
+            android:fillColor="#1E3A6E"
+            android:pathData="M20,17 h3.5 a1,1 0 0,1 1,1 v2.2 a1,1 0 0,1 -1,1 h-3.5 a1,1 0 0,1 -1,-1 v-2.2 a1,1 0 0,1 1,-1 z" />
+        <!-- Second card peeking on right -->
+        <path
+            android:fillColor="#8FB2ED"
+            android:pathData="M31,17 h15 a3,3 0 0,1 3,3 v8 a3,3 0 0,1 -3,3 h-15 a3,3 0 0,1 -3,-3 v-8 a3,3 0 0,1 3,-3 z" />
+        <!-- Front card holder sleeve with curved thumb notch -->
+        <path
+            android:fillColor="#FCFCFD"
+            android:pathData="M12,25.5c0,-1.4 1.1,-2.5 2.5,-2.5h8.2c1.2,0 2.2,0.7 2.8,1.8 1.3,2.3 3.7,3.7 6.5,3.7s5.2,-1.4 6.5,-3.7c0.6,-1.1 1.6,-1.8 2.8,-1.8h8.2c1.4,0 2.5,1.1 2.5,2.5V44c0,3 -2.5,5.5 -5.5,5.5h-29C14.5,49.5 12,47 12,44V25.5z" />
+        <!-- Bottom card slot crease -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M18,41.5 h28"
+            android:strokeColor="#1E3A6E"
+            android:strokeAlpha="0.65"
+            android:strokeWidth="2.6"
+            android:strokeLineCap="round" />
+    </group>
 </vector>

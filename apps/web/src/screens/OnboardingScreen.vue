@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
+import BrandMark from '../components/BrandMark.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import HubTutorialCard from '../components/HubTutorialCard.vue';
 import PinSheet from '../components/PinSheet.vue';
@@ -638,7 +639,7 @@ function finishOnboarding(): void {
     <section v-if="step === 1" key="step-1" class="step-body step-enter">
       <div class="step-top">
         <div class="welcome-head">
-          <div class="emblem" aria-hidden="true">₱</div>
+          <BrandMark class="emblem" :size="68" shape="squircle" />
           <h1 class="heading-xl">Welcome to MaPera</h1>
           <p class="subtitle">
             Track your daily spending offline. Setup takes about
@@ -1350,17 +1351,7 @@ function finishOnboarding(): void {
 }
 
 .emblem {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-  background: #1E3A6E;
-  border: 2.5px solid #F6B51E;
-  color: #F6B51E;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-  font-weight: 800;
+  filter: drop-shadow(0 6px 16px rgba(22, 33, 58, 0.14));
 }
 
 .heading-xl {

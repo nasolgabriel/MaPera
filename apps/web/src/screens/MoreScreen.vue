@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { exportTransactionsCsvFile } from '../backup/fileTransfer';
+import BrandMark from '../components/BrandMark.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import PrivacyPolicySheet from '../components/PrivacyPolicySheet.vue';
 import { useLedgerStore } from '../stores/ledger';
@@ -34,7 +35,13 @@ async function exportCsv(): Promise<void> {
 }
 </script><template>
   <main class="screen">
-    <h1 class="title">More</h1>
+    <div class="more-brand">
+      <BrandMark :size="36" shape="squircle" />
+      <div class="more-brand-copy">
+        <h1 class="title">MaPera</h1>
+        <span class="more-brand-sub">Offline personal finance</span>
+      </div>
+    </div>
 
     <section class="ui-group">
       <div class="ui-group-head">
@@ -217,11 +224,30 @@ async function exportCsv(): Promise<void> {
   gap: 18px;
 }
 
+.more-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.more-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.more-brand-sub {
+  font-size: var(--text-xs);
+  color: var(--color-textDim);
+  font-weight: 600;
+}
+
 .title {
   margin: 0;
   font-size: var(--text-xl);
   font-weight: 800;
   letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 .row {
