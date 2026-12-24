@@ -50,10 +50,6 @@ function caretForSignificantCount(formatted: string, sigCount: number): number {
   return formatted.length;
 }
 
-/**
- * Format integer centavos for `<input>` prefill with grouping commas and no currency symbol.
- * Whole pesos omit `.00` (`3000000` -> `'30,000'`); non-whole pesos keep 2 decimals (`123450` -> `'1,234.50'`).
- */
 export function formatCentavosForInput(centavos: number): string {
   if (!Number.isFinite(centavos)) return '0';
   const truncated = Math.trunc(centavos);
@@ -67,10 +63,6 @@ export function formatCentavosForInput(centavos: number): string {
   return `${sign}${wholeFormatted}.${String(frac).padStart(2, '0')}`;
 }
 
-/**
- * Parse a formatted currency string to integer centavos (never floating-point arithmetic).
- * Returns `null` for invalid strings; returns `0` (or `null`) on empty input per `opts.emptyAsZero`.
- */
 export function parseMoneyToCentavos(text: string, opts?: ParseMoneyOptions): number | null {
   const trimmed = text.trim();
   if (trimmed === '') return opts?.emptyAsZero ? 0 : null;
@@ -94,11 +86,6 @@ export function parseMoneyToCentavos(text: string, opts?: ParseMoneyOptions): nu
   return negative ? -centavos : centavos;
 }
 
-/**
- * Live formatter for decimal currency inputs: inserts thousands commas, collapses redundant
- * leading zeros, handles backspace across commas, normalizes currency pastes, preserves
- * in-progress decimals, and computes the restored caret position.
- */
 export function formatMoneyInput(
   raw: string,
   opts?: FormatMoneyInputOptions,
@@ -154,10 +141,6 @@ export function formatMoneyInput(
   return { text, caret: nextCaret, valid: true };
 }
 
-/**
- * Convenience DOM `@input` handler that formats `el.value` via `formatMoneyInput` and
- * restores the caret synchronously and on `nextTick` when focused.
- */
 export function applyMoneyInputEvent(
   e: Event,
   prevValue: string,
@@ -188,7 +171,6 @@ export function applyMoneyInputEvent(
         el.setSelectionRange(res.caret, res.caret);
       }
     } catch {
-      // Guarded for jsdom or non-selectable input types
     }
   };
   restoreSelection();

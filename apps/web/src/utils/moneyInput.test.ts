@@ -75,13 +75,11 @@ describe('formatMoneyInput', () => {
   });
 
   it('restores caret mid-string when commas shift', () => {
-    // '123,456' -> user inserts '9' after '2' -> raw '1293,456' with caret 3
     expect(formatMoneyInput('1293,456', { caret: 3 })).toEqual({
       text: '1,293,456',
       caret: 4,
       valid: true,
     });
-    // '1,234.50' -> user edits integer digit before decimal
     expect(formatMoneyInput('12,34.50', { caret: 2 })).toEqual({
       text: '1,234.50',
       caret: 3,
@@ -98,7 +96,6 @@ describe('formatMoneyInput', () => {
       valid: true,
     });
 
-    // Forward delete at the comma position does not delete the preceding digit
     expect(
       formatMoneyInput('12345', {
         prevValue: '12,345',

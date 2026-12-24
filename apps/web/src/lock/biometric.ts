@@ -1,5 +1,4 @@
 import { Capacitor } from '@capacitor/core';
-import { BiometricAuth, BiometryType, getBiometryName } from '@aparajita/capacitor-biometric-auth';
 
 export interface BiometryStatus {
   available: boolean;
@@ -11,6 +10,9 @@ const UNAVAILABLE: BiometryStatus = { available: false, label: 'Biometrics' };
 export async function biometryStatus(): Promise<BiometryStatus> {
   if (Capacitor.getPlatform() === 'web') return UNAVAILABLE;
   try {
+    const { BiometricAuth, BiometryType, getBiometryName } = await import(
+      '@aparajita/capacitor-biometric-auth'
+    );
     const info = await BiometricAuth.checkBiometry();
     if (!info.isAvailable || info.biometryType === BiometryType.none) return UNAVAILABLE;
     return { available: true, label: getBiometryName(info.biometryType) };
@@ -21,6 +23,7 @@ export async function biometryStatus(): Promise<BiometryStatus> {
 
 export async function promptBiometric(): Promise<boolean> {
   try {
+    const { BiometricAuth } = await import('@aparajita/capacitor-biometric-auth');
     await BiometricAuth.authenticate({
       cancelTitle: 'Use PIN',
       androidTitle: 'Unlock MaPera',

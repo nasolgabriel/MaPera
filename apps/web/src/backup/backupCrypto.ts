@@ -1,3 +1,5 @@
+import { base64ToBytes, bytesToBase64 } from '../utils/base64';
+
 export const ENCRYPTED_BACKUP_FORMAT = 'mapera-backup-encrypted' as const;
 export const ENCRYPTED_BACKUP_VERSION = 1 as const;
 const KDF_NAME = 'PBKDF2-SHA256' as const;
@@ -25,24 +27,6 @@ function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(buf);
   for (let i = 0; i < out.length; i += 1) {
     out[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    bin += String.fromCharCode(bytes[i]!);
-  }
-  return btoa(bin);
-}
-
-function base64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
-  const bin = atob(b64);
-  const buf = new ArrayBuffer(bin.length);
-  const out = new Uint8Array(buf);
-  for (let i = 0; i < bin.length; i += 1) {
-    out[i] = bin.charCodeAt(i);
   }
   return out;
 }

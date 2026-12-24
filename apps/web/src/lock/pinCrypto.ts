@@ -1,3 +1,5 @@
+import { base64ToBytes, bytesToBase64 } from '../utils/base64';
+
 const ITERATIONS = 210_000;
 const SALT_BYTES = 16;
 const KEY_BITS = 256;
@@ -10,28 +12,15 @@ function subtle(): SubtleCrypto {
   return c.subtle;
 }
 
-function toBase64(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s);
-}
-
-function fromBase64(text: string): Uint8Array {
-  const binary = atob(text);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
 export function randomSalt(): string {
   const bytes = new Uint8Array(SALT_BYTES);
   globalThis.crypto.getRandomValues(bytes);
-  return toBase64(bytes);
+  return bytesToBase64(bytes);
 }
 
 async function derive(pin: string, salt: string, context: string): Promise<string> {
   const encoder = new TextEncoder();
-  const saltBytes = fromBase64(salt);
+  const saltBytes = base64ToBytes(salt);
   const contextBytes = encoder.encode(context);
   const material = new Uint8Array(saltBytes.length + contextBytes.length);
   material.set(saltBytes, 0);
@@ -43,7 +32,7 @@ async function derive(pin: string, salt: string, context: string): Promise<strin
     key,
     KEY_BITS,
   );
-  return toBase64(new Uint8Array(bits));
+  return bytesToBase64(new Uint8Array(bits));
 }
 
 export function deriveVerifier(pin: string, salt: string): Promise<string> {
