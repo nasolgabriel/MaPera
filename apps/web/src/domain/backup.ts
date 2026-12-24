@@ -1,117 +1,33 @@
+import type {
+  Account,
+  Budget,
+  Category,
+  DiscountLog,
+  Goal,
+  InvestmentValue,
+  Recurring,
+  SavedItem,
+  SplitPreset,
+  Sweep,
+  Transaction,
+} from '../db/repositories/types';
+
 export const BACKUP_FORMAT = 'mapera-backup' as const;
 export const BACKUP_VERSION = 1 as const;
 export const BACKUP_SCHEMA_VERSION = 1 as const;
 
-export interface BackupAccount {
-  id: string;
-  name: string;
-  type: 'cash' | 'ewallet' | 'bank' | 'investment' | 'credit_card';
-  starting_balance: number;
-  essence_color: string;
-  archived: boolean;
-  credit_limit: number | null;
-  statement_day: number | null;
-  due_day: number | null;
-  points_rate: number | null;
-}
-
-export interface BackupCategory {
-  id: string;
-  name: string;
-  icon: string;
-  kind: 'expense' | 'income';
-  sort_order: number;
-}
-
-export interface BackupTransaction {
-  id: string;
-  amount: number;
-  kind: 'expense' | 'income' | 'transfer';
-  account_id: string;
-  to_account_id: string | null;
-  category_id: string | null;
-  date: string;
-  note: string | null;
-  discount_rule_id: string | null;
-  recurring_id: string | null;
-  saved_item_id: string | null;
-}
-
-export interface BackupBudget {
-  id: string;
-  category_id: string;
-  month: string;
-  cap_amount: number;
-}
-
-export interface BackupGoal {
-  id: string;
-  name: string;
-  target_amount: number;
-  deadline: string | null;
-  account_id: string | null;
-  saved_amount: number;
-}
-
-export interface BackupRecurring {
-  id: string;
-  template: string;
-  kind: 'subscription' | 'loan' | 'bill' | 'transfer';
-  frequency: 'monthly' | 'custom';
-  next_due: string;
-  auto_post: boolean;
-  remaining_payments: number | null;
-}
-
-export interface BackupSavedItem {
-  id: string;
-  name: string;
-  description: string | null;
-  usual_price: number;
-  last_price: number | null;
-  category_id: string | null;
-  kind: 'expense' | 'income';
-  use_count: number;
-  last_used_at: string | null;
-}
-
-export interface BackupSplitPreset {
-  id: string;
-  name: string;
-  buckets: string;
-}
-
-export interface BackupInvestmentValue {
-  id: string;
-  account_id: string;
-  month: string;
-  value: number;
-}
-
-export interface BackupDiscountLog {
-  id: string;
-  transaction_id: string;
-  base_amount: number;
-}
-
-export interface BackupSweep {
-  id: string;
-  month: string;
-  transaction_id: string;
-}
-
 export interface LedgerSnapshot {
-  accounts: BackupAccount[];
-  categories: BackupCategory[];
-  transactions: BackupTransaction[];
-  budgets: BackupBudget[];
-  goals: BackupGoal[];
-  recurring: BackupRecurring[];
-  saved_items: BackupSavedItem[];
-  split_presets: BackupSplitPreset[];
-  investment_values: BackupInvestmentValue[];
-  discount_logs: BackupDiscountLog[];
-  sweeps: BackupSweep[];
+  accounts: Account[];
+  categories: Category[];
+  transactions: Transaction[];
+  budgets: Budget[];
+  goals: Goal[];
+  recurring: Recurring[];
+  saved_items: SavedItem[];
+  split_presets: SplitPreset[];
+  investment_values: InvestmentValue[];
+  discount_logs: DiscountLog[];
+  sweeps: Sweep[];
 }
 
 export interface BackupPayload {
@@ -279,7 +195,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
   const savedItemIds = savedItemIdCheck.ids;
   const txnIds = txnIdCheck.ids;
 
-  const accounts: BackupAccount[] = [];
+  const accounts: Account[] = [];
   for (const row of tables.accounts) {
     if (
       !isRecord(row) ||
@@ -300,7 +216,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     accounts.push({
       id: row.id,
       name: row.name,
-      type: row.type as BackupAccount['type'],
+      type: row.type as Account['type'],
       starting_balance: row.starting_balance,
       essence_color: row.essence_color,
       archived: row.archived,
@@ -311,7 +227,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     });
   }
 
-  const categories: BackupCategory[] = [];
+  const categories: Category[] = [];
   for (const row of tables.categories) {
     if (
       !isRecord(row) ||
@@ -328,12 +244,12 @@ export function parseBackupPayload(raw: string): BackupParseResult {
       id: row.id,
       name: row.name,
       icon: row.icon,
-      kind: row.kind as BackupCategory['kind'],
+      kind: row.kind as Category['kind'],
       sort_order: row.sort_order,
     });
   }
 
-  const recurring: BackupRecurring[] = [];
+  const recurring: Recurring[] = [];
   for (const row of tables.recurring) {
     if (
       !isRecord(row) ||
@@ -353,15 +269,15 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     recurring.push({
       id: row.id,
       template: row.template,
-      kind: row.kind as BackupRecurring['kind'],
-      frequency: row.frequency as BackupRecurring['frequency'],
+      kind: row.kind as Recurring['kind'],
+      frequency: row.frequency as Recurring['frequency'],
       next_due: row.next_due,
       auto_post: row.auto_post,
       remaining_payments: row.remaining_payments,
     });
   }
 
-  const saved_items: BackupSavedItem[] = [];
+  const saved_items: SavedItem[] = [];
   for (const row of tables.saved_items) {
     if (
       !isRecord(row) ||
@@ -388,13 +304,13 @@ export function parseBackupPayload(raw: string): BackupParseResult {
       usual_price: row.usual_price,
       last_price: row.last_price,
       category_id: row.category_id,
-      kind: row.kind as BackupSavedItem['kind'],
+      kind: row.kind as SavedItem['kind'],
       use_count: row.use_count,
       last_used_at: row.last_used_at,
     });
   }
 
-  const transactions: BackupTransaction[] = [];
+  const transactions: Transaction[] = [];
   for (const row of tables.transactions) {
     if (
       !isRecord(row) ||
@@ -432,7 +348,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     transactions.push({
       id: row.id,
       amount: row.amount,
-      kind: row.kind as BackupTransaction['kind'],
+      kind: row.kind as Transaction['kind'],
       account_id: row.account_id,
       to_account_id: row.to_account_id,
       category_id: row.category_id,
@@ -444,7 +360,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     });
   }
 
-  const budgets: BackupBudget[] = [];
+  const budgets: Budget[] = [];
   for (const row of tables.budgets) {
     if (
       !isRecord(row) ||
@@ -467,7 +383,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     });
   }
 
-  const goals: BackupGoal[] = [];
+  const goals: Goal[] = [];
   for (const row of tables.goals) {
     if (
       !isRecord(row) ||
@@ -493,7 +409,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     });
   }
 
-  const split_presets: BackupSplitPreset[] = [];
+  const split_presets: SplitPreset[] = [];
   for (const row of tables.split_presets) {
     if (!isRecord(row) || !isNonEmptyString(row.id) || !isNonEmptyString(row.name) || typeof row.buckets !== 'string') {
       return { ok: false, error: 'Invalid split preset record in backup.' };
@@ -501,7 +417,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     split_presets.push({ id: row.id, name: row.name, buckets: row.buckets });
   }
 
-  const investment_values: BackupInvestmentValue[] = [];
+  const investment_values: InvestmentValue[] = [];
   for (const row of tables.investment_values) {
     if (
       !isRecord(row) ||
@@ -519,7 +435,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     investment_values.push({ id: row.id, account_id: row.account_id, month: row.month, value: row.value });
   }
 
-  const discount_logs: BackupDiscountLog[] = [];
+  const discount_logs: DiscountLog[] = [];
   for (const row of tables.discount_logs) {
     if (
       !isRecord(row) ||
@@ -535,7 +451,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     discount_logs.push({ id: row.id, transaction_id: row.transaction_id, base_amount: row.base_amount });
   }
 
-  const sweeps: BackupSweep[] = [];
+  const sweeps: Sweep[] = [];
   const sweepMonths = new Set<string>();
   for (const row of tables.sweeps) {
     if (
@@ -613,9 +529,9 @@ function escapeCsvCell(raw: string): string {
 }
 
 export function transactionsToCsv(
-  transactions: BackupTransaction[],
-  accounts: BackupAccount[],
-  categories: BackupCategory[],
+  transactions: Transaction[],
+  accounts: Account[],
+  categories: Category[],
 ): string {
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
   const categoryNames = new Map(categories.map((c) => [c.id, c.name]));
