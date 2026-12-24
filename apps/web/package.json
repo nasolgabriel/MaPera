@@ -6,10 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
+    "build:android": "vue-tsc -b && vite build --mode android",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "android": "pnpm build && cap sync android && cap run android"
+    "android": "pnpm build:android && cap sync android && cap run android"
   },
   "dependencies": {
     "@aparajita/capacitor-biometric-auth": "^10.0.0",

@@ -115,6 +115,14 @@ public class MainActivity extends BridgeActivity {
             if (!exportDir.exists() && !exportDir.mkdirs()) {
                 throw new IllegalStateException("Could not create exports cache directory");
             }
+            File[] staleFiles = exportDir.listFiles();
+            if (staleFiles != null) {
+                for (File stale : staleFiles) {
+                    if (stale.isFile() && !safeName.equals(stale.getName())) {
+                        stale.delete();
+                    }
+                }
+            }
 
             File file = new File(exportDir, safeName);
             String body = content == null ? "" : content;
@@ -138,6 +146,9 @@ public class MainActivity extends BridgeActivity {
             );
 
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) {
+                    return;
+                }
                 Intent sendIntent = new Intent(Intent.ACTION_SEND);
                 sendIntent.setType(shareMime);
                 sendIntent.putExtra(Intent.EXTRA_STREAM, uri);
@@ -156,13 +167,7 @@ public class MainActivity extends BridgeActivity {
             desiredStatusBarDark = isDark;
             runOnUiThread(() -> {
                 applyStatusBarDark(isDark);
-                if (getWindow() != null) {
-                    getWindow().getDecorView().post(() -> {
-                        if (Boolean.valueOf(isDark).equals(desiredStatusBarDark)) {
-                            applyStatusBarDark(isDark);
-                        }
-                    });
-                }
+                scheduleStatusBarReapply();
             });
         }
     }
