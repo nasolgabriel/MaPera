@@ -1,9 +1,3 @@
-/**
- * Design tokens — README §5 (DECIDED: Sample A — Refined Classic).
- * Navy + Saffron. Flat colors only, NO gradients anywhere.
- * Saffron marks money moments only (≤ ~10% of any screen).
- */
-
 export interface ThemeTokens {
   primary: string
   onPrimary: string
@@ -18,7 +12,6 @@ export interface ThemeTokens {
   muted: string
   text: string
   textDim: string
-  /** Budget bar >100% state (§5 rules) */
   danger: string
   success: string
   chartMuted: string
@@ -62,16 +55,13 @@ export const dark: ThemeTokens = {
   chartMuted: '#3B5480',
 }
 
-/**
- * Essence colors — §5 (DECIDED). Each account picks ONE of these 6.
- */
 export const essenceColors = [
-  '#B3282D', // red
-  '#1E3A6E', // navy
-  '#0D7A3F', // green
-  '#F6B51E', // saffron
-  '#7A3FD0', // purple
-  '#E8641B', // orange
+  '#B3282D',
+  '#1E3A6E',
+  '#0D7A3F',
+  '#F6B51E',
+  '#7A3FD0',
+  '#E8641B',
 ] as const
 
 export type EssenceColor = (typeof essenceColors)[number]
@@ -84,7 +74,6 @@ export function resolveTheme(pref: ThemePreference, systemDark: boolean): ThemeM
   return pref
 }
 
-/** Writes the token set as CSS custom properties on <html> (--color-*). */
 export function applyTheme(mode: ThemeMode): void {
   const tokens = mode === 'dark' ? dark : light
   const root = document.documentElement

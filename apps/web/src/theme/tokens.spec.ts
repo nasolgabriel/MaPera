@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyTheme, dark, essenceColors, light, resolveTheme } from './tokens'
 
-// §5 is DECIDED — these values are final. A failure here means a token drifted.
 describe('theme tokens (§5 · DESIGN-01)', () => {
   it('light palette matches the spec', () => {
     expect(light.primary).toBe('#1E3A6E')

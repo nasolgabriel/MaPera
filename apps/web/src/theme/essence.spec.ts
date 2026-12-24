@@ -107,11 +107,9 @@ describe('essenceInk contrast helper (DESIGN-01)', () => {
       }
     }
 
-    // Saffron (#F6B51E) has luminance > 0.36 in both light and dark, so it uses dark navy ink.
     expect(essenceInk(essenceFor('#F6B51E', 'light'))).toBe('#141E35')
     expect(essenceInk(essenceFor('#F6B51E', 'dark'))).toBe('#141E35')
 
-    // Deep light shades (red, navy, green, purple, orange) use crisp white ink.
     expect(essenceInk(essenceFor('#B3282D', 'light'))).toBe('#FFFFFF')
     expect(essenceInk(essenceFor('#1E3A6E', 'light'))).toBe('#FFFFFF')
     expect(essenceInk(essenceFor('#0D7A3F', 'light'))).toBe('#FFFFFF')
@@ -120,7 +118,6 @@ describe('essenceInk contrast helper (DESIGN-01)', () => {
   })
 
   it('respects the 0.36 relative luminance threshold boundary', () => {
-    // #A1A1A1 -> L ≈ 0.3564 <= 0.36 -> #FFFFFF; #A2A2A2 -> L ≈ 0.3613 > 0.36 -> #141E35
     expect(relativeLuminance('#A1A1A1')).toBeLessThanOrEqual(0.36)
     expect(relativeLuminance('#A2A2A2')).toBeGreaterThan(0.36)
     expect(essenceInk('#A1A1A1')).toBe('#FFFFFF')
