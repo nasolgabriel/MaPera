@@ -41,6 +41,11 @@ export const useLockStore = defineStore('lock', () => {
   const cooldownLeftMs = computed(() =>
     remainingCooldownMs(settings.value?.cooldownUntil ?? null, now.value),
   );
+  const displayError = computed(() =>
+    throttled.value
+      ? `Too many attempts · try again in ${formatCooldown(cooldownLeftMs.value)}`
+      : error.value,
+  );
   const biometricOffered = computed(
     () =>
       locked.value &&
@@ -57,10 +62,10 @@ export const useLockStore = defineStore('lock', () => {
   }
 
   function startTicker(): void {
-    if (ticker !== undefined) return;
+    if (ticker !== undefined || !throttled.value) return;
     ticker = window.setInterval(() => {
       now.value = Date.now();
-      if (!locked.value && !throttled.value) stopTicker();
+      if (!throttled.value) stopTicker();
     }, 500);
   }
 
@@ -170,8 +175,7 @@ export const useLockStore = defineStore('lock', () => {
     error.value = null;
     try {
       const salt = randomSalt();
-      const verifier = await deriveVerifier(pin, salt);
-      const key = await deriveDbKey(pin, salt);
+      const [verifier, key] = await Promise.all([deriveVerifier(pin, salt), deriveDbKey(pin, salt)]);
       await encryptDatabase(key);
       liveKey.value = true;
       persist({ salt, verifier, biometric: false, failedAttempts: 0, cooldownUntil: null });
@@ -240,10 +244,12 @@ export const useLockStore = defineStore('lock', () => {
         error.value = 'Wrong PIN';
         return false;
       }
-      const oldKey = await deriveDbKey(oldPin, current.salt);
       const salt = randomSalt();
-      const verifier = await deriveVerifier(newPin, salt);
-      const newKey = await deriveDbKey(newPin, salt);
+      const [oldKey, verifier, newKey] = await Promise.all([
+        deriveDbKey(oldPin, current.salt),
+        deriveVerifier(newPin, salt),
+        deriveDbKey(newPin, salt),
+      ]);
       await rekeyDatabase(oldKey, newKey);
       setDbKey(newKey);
       liveKey.value = true;
@@ -302,6 +308,7 @@ export const useLockStore = defineStore('lock', () => {
     hydrated,
     busy,
     error,
+    displayError,
     enabled,
     biometricAvailable,
     biometricLabel,

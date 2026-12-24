@@ -17,16 +17,8 @@ export const useThemeStore = defineStore('theme', () => {
     applyTheme(resolved.value);
     if (typeof window !== 'undefined') {
       window.MaperaNative?.setStatusBarDark?.(isDark);
-      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
-        const sysBars = (
-          window as unknown as {
-            Capacitor?: {
-              Plugins?: {
-                SystemBars?: { setStyle?: (opts: { style: string }) => Promise<void> };
-              };
-            };
-          }
-        ).Capacitor?.Plugins?.SystemBars;
+      if (Capacitor.getPlatform() === 'android') {
+        const sysBars = window.Capacitor?.Plugins?.SystemBars;
         void sysBars?.setStyle?.({ style: isDark ? 'DARK' : 'LIGHT' })?.catch(() => {});
       }
     }

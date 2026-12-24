@@ -54,7 +54,7 @@ onboarding.hydrate();
 watch(
   [() => store.loaded, () => lock.locked, () => route.name],
   ([loaded, locked, routeName]) => {
-    if (!loaded || locked) return;
+    if (!loaded || locked || onboarding.status !== 'pending') return;
     const needsOnboarding = onboarding.evaluateFreshInstall(
       store.accounts,
       store.transactions,

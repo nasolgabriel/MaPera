@@ -18,7 +18,6 @@ import type { RecurringTemplate } from '../domain/dues';
 import { parsePresetBuckets } from '../domain/split';
 import { pinSeedClock } from '../test/seedClock';
 
-// Point the store's getDb() at a fresh in-memory driver per test.
 const { dbRef } = vi.hoisted(() => ({ dbRef: { current: null as SqlDriver | null } }));
 vi.mock('../db', () => ({ getDb: async () => dbRef.current }));
 
@@ -37,7 +36,7 @@ async function snapshot() {
 beforeEach(async () => {
   setActivePinia(createPinia());
   dbRef.current = await createSqlJsDriver();
-  await seed(dbRef.current); // §8.1 worked example: 2 accounts, 3 categories, 3 txns
+  await seed(dbRef.current);
 });
 
 describe('ledger store (B1)', () => {
@@ -70,13 +69,12 @@ describe('ledger store (B1)', () => {
       to_account_id: null, category_id: 'cat-food', date: '2026-07-11', note: null,
     });
     const { accounts, txns } = await snapshot();
-    // seed starting balances are 0, so Δtotal_balance = totalBalance(accounts, txns).
     expect(cashFlow(accounts, txns, MONTH)).toBe(totalBalance(accounts, txns));
   });
 
   it('hub gauge reflects seed budgets: ₱13,500 spent of ₱15,000 caps = 0.9 (B2 accept)', async () => {
     const store = useLedgerStore();
-    store.month = MONTH; // pin — seed budgets live in 2026-07
+    store.month = MONTH;
     await store.load();
     expect(store.budgets).toHaveLength(2);
     expect(store.hubGauge).toBe(0.9);
@@ -89,7 +87,7 @@ describe('ledger store (B1)', () => {
     await store.addTransaction({
       amount: 300000, kind: 'expense', account_id: 'acc-bank',
       to_account_id: null, category_id: 'cat-food', date: '2026-07-13', note: null,
-    }); // food spend ₱12,000 > ₱10,000 cap → total 16,500/15,000
+    });
     expect(store.hubGauge).toBe(1);
   });
 
@@ -98,11 +96,11 @@ describe('ledger store (B1)', () => {
     store.month = MONTH;
     await store.load();
     expect(store.hubGauge).toBe(0.9);
-    await store.deleteTransaction('txn-expense-2'); // −₱4,500 transport spend
+    await store.deleteTransaction('txn-expense-2');
     const all = await createTransactionsRepo(dbRef.current!).list();
     expect(all).toHaveLength(2);
     expect(store.recent.find((t) => t.id === 'txn-expense-2')).toBeUndefined();
-    expect(store.hubGauge).toBe(0.6); // 9,000 / 15,000 — gauge recomputed, no stale cache
+    expect(store.hubGauge).toBe(0.6);
   });
 
   it('updateTransaction persists edits and re-buckets a backdated month (invariant 6)', async () => {
@@ -113,7 +111,6 @@ describe('ledger store (B1)', () => {
     await store.updateTransaction({ ...txn, amount: 500000, date: '2026-06-15' });
     const saved = await createTransactionsRepo(dbRef.current!).getById('txn-expense-1');
     expect(saved).toMatchObject({ amount: 500000, date: '2026-06-15' });
-    // Food spend left July entirely → July gauge is transport only: 4,500 / 15,000.
     expect(store.hubGauge).toBe(0.3);
   });
 
@@ -124,7 +121,7 @@ describe('ledger store (B1)', () => {
     expect(store.budgets).toHaveLength(2);
     await store.setMonth('2026-08');
     expect(store.month).toBe('2026-08');
-    expect(store.budgets).toHaveLength(0); // seed caps live in 2026-07 only
+    expect(store.budgets).toHaveLength(0);
     expect(store.hubGauge).toBeNull();
   });
 
@@ -132,39 +129,35 @@ describe('ledger store (B1)', () => {
     const store = useLedgerStore();
     store.month = MONTH;
     await store.load();
-    await store.setCap('cat-food', 1200000); // update existing seed cap
+    await store.setCap('cat-food', 1200000);
     expect(store.capsByCategory.get('cat-food')).toBe(1200000);
-    await store.setCap('cat-salary', 100000); // create (no seed cap for this category)
+    await store.setCap('cat-salary', 100000);
     expect(store.capsByCategory.get('cat-salary')).toBe(100000);
-    await store.setCap('cat-food', 0); // clear → row removed, not a zero cap
+    await store.setCap('cat-food', 0);
     expect(store.capsByCategory.has('cat-food')).toBe(false);
     expect(store.budgets.filter((b) => b.category_id === 'cat-food')).toHaveLength(0);
   });
 
-  // B4 accept: split of seed salary allocates exactly, in centavos.
   it('applySplit on the seed salary writes exact caps + one savings transfer', async () => {
     const store = useLedgerStore();
     store.month = MONTH;
     await store.load();
     const buckets = parsePresetBuckets(store.presets[0]!.buckets)!;
     expect(buckets).toHaveLength(3);
-    // Income lands on the REGULAR account so the ₱2,000 fixed bucket becomes a real
-    // regular→savings transfer (acc-bank is savings-flagged).
     const income = await store.addTransaction({
       amount: 2000000, kind: 'income', account_id: 'acc-cash',
       to_account_id: null, category_id: 'cat-salary', date: '2026-07-15', note: 'Salary',
     });
-    await store.setCap('cat-food', 111); // pre-set garbage cap: applySplit must overwrite it
+    await store.setCap('cat-food', 111);
     await store.applySplit(income, buckets);
 
-    expect(store.capsByCategory.get('cat-food')).toBe(1000000); // 50% of 2,000,000 exactly
-    expect(store.capsByCategory.get('cat-transport')).toBe(500000); // 25% exactly
+    expect(store.capsByCategory.get('cat-food')).toBe(1000000);
+    expect(store.capsByCategory.get('cat-transport')).toBe(500000);
     const transfer = store.transactions.find((t) => t.kind === 'transfer' && t.amount === 200000);
     expect(transfer).toMatchObject({ account_id: 'acc-cash', to_account_id: 'acc-bank', date: '2026-07-15' });
 
     const { accounts, txns } = await snapshot();
-    expect(sNet(accounts, txns, MONTH)).toBe(200000); // fixed bucket = S contribution (§7.2)
-    // Invariants 1+2: the split's transfer conserves total_balance ↔ cash_flow.
+    expect(sNet(accounts, txns, MONTH)).toBe(200000);
     expect(cashFlow(accounts, txns, MONTH)).toBe(totalBalance(accounts, txns));
   });
 
@@ -174,12 +167,12 @@ describe('ledger store (B1)', () => {
     await store.load();
     const buckets = parsePresetBuckets(store.presets[0]!.buckets)!;
     const income = await store.addTransaction({
-      amount: 2000000, kind: 'income', account_id: 'acc-bank', // = the preset's fixed target
+      amount: 2000000, kind: 'income', account_id: 'acc-bank',
       to_account_id: null, category_id: 'cat-salary', date: '2026-07-15', note: null,
     });
     await store.applySplit(income, buckets);
     expect(store.transactions.filter((t) => t.kind === 'transfer')).toHaveLength(0);
-    expect(store.capsByCategory.get('cat-food')).toBe(1000000); // caps still applied
+    expect(store.capsByCategory.get('cat-food')).toBe(1000000);
   });
 
   it('a "Saving" transfer counts in S_net, not in cash_flow', async () => {
@@ -191,14 +184,13 @@ describe('ledger store (B1)', () => {
       to_account_id: 'acc-bank', category_id: null, date: '2026-07-12', note: null,
     });
     const { accounts, txns } = await snapshot();
-    expect(sNet(accounts, txns, MONTH)).toBe(200000); // cash(regular) → bank(savings)
-    expect(cashFlow(accounts, txns, MONTH)).toBe(before); // transfer doesn't touch cash flow
+    expect(sNet(accounts, txns, MONTH)).toBe(200000);
+    expect(cashFlow(accounts, txns, MONTH)).toBe(before);
   });
 });
 
 describe('savings module (B5)', () => {
   function laptopGoal(over: Partial<Goal> = {}): Goal {
-    // Linked to acc-bank (savings-flagged); source money comes from acc-cash (regular).
     return {
       id: 'goal-laptop', name: 'Laptop fund', target_amount: 3000000,
       deadline: null, account_id: 'acc-bank', saved_amount: 1130000, ...over,
@@ -219,18 +211,18 @@ describe('savings module (B5)', () => {
     store.month = MONTH;
     await store.load();
 
-    await store.addToGoal('goal-laptop', 'acc-cash', 500000); // ₱5,000 cash → BPI (linked)
+    await store.addToGoal('goal-laptop', 'acc-cash', 500000);
 
     const goal = store.goals.find((g) => g.id === 'goal-laptop')!;
-    expect(goal.saved_amount).toBe(1630000); // 1,130,000 + 500,000
+    expect(goal.saved_amount).toBe(1630000);
     const transfer = store.transactions.find(
       (t) => t.kind === 'transfer' && t.amount === 500000 && t.to_account_id === 'acc-bank',
     );
     expect(transfer).toMatchObject({ account_id: 'acc-cash', note: 'Goal: Laptop fund' });
 
     const { accounts, txns } = await snapshot();
-    expect(sNet(accounts, txns, MONTH)).toBe(500000); // cash(regular) → bank(savings) = contribution
-    expect(cashFlow(accounts, txns, MONTH)).toBe(totalBalance(accounts, txns)); // invariants 1 + 2
+    expect(sNet(accounts, txns, MONTH)).toBe(500000);
+    expect(cashFlow(accounts, txns, MONTH)).toBe(totalBalance(accounts, txns));
   });
 
   it('addToGoal skips a self-transfer when the source is the linked account but still bumps progress', async () => {
@@ -239,9 +231,9 @@ describe('savings module (B5)', () => {
     await store.load();
     const before = store.transactions.length;
 
-    await store.addToGoal('goal-laptop', 'acc-bank', 200000); // source == linked
+    await store.addToGoal('goal-laptop', 'acc-bank', 200000);
 
-    expect(store.transactions).toHaveLength(before); // no transfer row
+    expect(store.transactions).toHaveLength(before);
     expect(store.goals.find((g) => g.id === 'goal-laptop')!.saved_amount).toBe(1330000);
   });
 
@@ -254,7 +246,7 @@ describe('savings module (B5)', () => {
     expect(store.goals).toHaveLength(1);
 
     await store.saveGoal(laptopGoal({ target_amount: 4000000 }));
-    expect(store.goals).toHaveLength(1); // updated in place, not duplicated
+    expect(store.goals).toHaveLength(1);
     expect(store.goals[0]!.target_amount).toBe(4000000);
 
     await store.deleteGoal('goal-laptop');
@@ -265,17 +257,14 @@ describe('savings module (B5)', () => {
     const store = useLedgerStore();
     store.month = MONTH;
     await store.load();
-    // Seed income (₱20,000) lands directly on acc-bank, not as a transfer → S_net(July)=0.
     expect(store.savingsRateInfo).toMatchObject({ pct: 0, capped: false, level: 'Bronze' });
-    // total_saved = balance of the savings-flagged acc-bank (§8.1): +20,000 income − 9,000 food.
     expect(store.totalSavedAmount).toBe(1100000);
 
-    // A regular→savings contribution moves the live-month rate off zero (invariant 4 recompute).
     await store.addTransaction({
       amount: 300000, kind: 'transfer', account_id: 'acc-cash',
       to_account_id: 'acc-bank', category_id: null, date: '2026-07-18', note: null,
     });
-    expect(store.savingsRateInfo).toMatchObject({ pct: 15, level: 'Gold' }); // 3,000 / 20,000
+    expect(store.savingsRateInfo).toMatchObject({ pct: 15, level: 'Gold' });
   });
 });
 
@@ -303,20 +292,19 @@ describe('recurring engine + dues (B6)', () => {
     await store.load();
 
     expect(store.recurring).toHaveLength(3);
-    expect(store.duesTotal).toBe(284900); // 54,900 + 230,000 — Google One is August, not July
+    expect(store.duesTotal).toBe(284900);
     expect(store.dueDates).toEqual(['2026-07-15', '2026-07-30']);
     const loanRow = store.duesRows.find((r) => r.id === 'rec-loan')!;
     expect(loanRow.loanTotal).toBe(24);
-    expect(loanRow.loanRemaining).toBe(10); // 24 − 10 = "14 of 24"
-    // Projection adds the annual, with a diff note (§8.5).
-    expect(store.duesNextMonth.total).toBe(382800); // 284,900 + 97,900
+    expect(loanRow.loanRemaining).toBe(10);
+    expect(store.duesNextMonth.total).toBe(382800);
     expect(store.duesNextMonth.reason).toBe('Google One lands in August');
   });
 
   it('runRecurring posts an auto_post due once, advances it, and skips asks-first + future dues', async () => {
     const store = useLedgerStore();
     store.month = MONTH;
-    await store.load(); // rows added AFTER load, so load()'s own catch-up sees none
+    await store.load();
     await addRecurring({ id: 'rec-auto', template: tmplJson({ amount: 200000, kind: 'transfer', account_id: 'acc-cash', to_account_id: 'acc-bank' }), kind: 'transfer', next_due: '2026-07-05', auto_post: true });
     await addRecurring({ id: 'rec-netflix', template: tmplJson({ amount: 54900, kind: 'expense', account_id: 'acc-bank', note: 'Netflix' }), next_due: '2026-07-15', auto_post: false });
     await addRecurring({ id: 'rec-future', template: tmplJson({ amount: 9900, kind: 'expense', account_id: 'acc-bank' }), next_due: '2026-09-01', auto_post: true });
@@ -325,11 +313,11 @@ describe('recurring engine + dues (B6)', () => {
 
     const txns = await createTransactionsRepo(dbRef.current!).list();
     const posted = txns.filter((t) => t.recurring_id === 'rec-auto');
-    expect(posted).toHaveLength(1); // one cycle only (next roll lands 2026-08-05, past today)
+    expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({ amount: 200000, kind: 'transfer', to_account_id: 'acc-bank', date: '2026-07-05' });
     expect(store.recurring.find((r) => r.id === 'rec-auto')!.next_due).toBe('2026-08-05');
-    expect(txns.some((t) => t.recurring_id === 'rec-netflix')).toBe(false); // asks-first left alone
-    expect(txns.some((t) => t.recurring_id === 'rec-future')).toBe(false); // not due yet
+    expect(txns.some((t) => t.recurring_id === 'rec-netflix')).toBe(false);
+    expect(txns.some((t) => t.recurring_id === 'rec-future')).toBe(false);
   });
 
   it('runRecurring catches up missed cycles and stops a loan at its term', async () => {
@@ -337,13 +325,13 @@ describe('recurring engine + dues (B6)', () => {
     await store.load();
     await addRecurring({ id: 'rec-loan', template: tmplJson({ amount: 230000, kind: 'expense', account_id: 'acc-bank', note: 'Gadget loan', total_payments: 24 }), kind: 'loan', next_due: '2026-05-30', auto_post: true, remaining_payments: 2 });
 
-    await store.runRecurring('2027-01-01'); // far future — dates would allow many, the term caps it
+    await store.runRecurring('2027-01-01');
 
     const posted = (await createTransactionsRepo(dbRef.current!).list()).filter((t) => t.recurring_id === 'rec-loan');
-    expect(posted).toHaveLength(2); // exactly remaining_payments, not one per elapsed month
+    expect(posted).toHaveLength(2);
     const loan = store.recurring.find((r) => r.id === 'rec-loan')!;
     expect(loan.remaining_payments).toBe(0);
-    expect(loan.next_due).toBe('2026-07-30'); // 05-30 → 06-30 → 07-30
+    expect(loan.next_due).toBe('2026-07-30');
   });
 
   it('logDue posts an asks-first due exactly once (E += amount, no double-count) and marks it paid', async () => {
@@ -361,18 +349,16 @@ describe('recurring engine + dues (B6)', () => {
 
     const after = await snapshot();
     const posted = after.txns.filter((t) => t.recurring_id === 'rec-netflix');
-    expect(posted).toHaveLength(1); // the due hits E exactly once
+    expect(posted).toHaveLength(1);
     expect(posted[0]).toMatchObject({ amount: 54900, kind: 'expense', date: '2026-07-15' });
-    expect(expenses(after.accounts, after.txns, MONTH)).toBe(eBefore + 54900); // no double-count
-    expect(store.duesRows.find((r) => r.id === 'rec-netflix')!.paid).toBe(true); // linked txn → paid
+    expect(expenses(after.accounts, after.txns, MONTH)).toBe(eBefore + 54900);
+    expect(store.duesRows.find((r) => r.id === 'rec-netflix')!.paid).toBe(true);
     expect(store.duesStillDue).toBe(0);
-    expect(store.recurring.find((r) => r.id === 'rec-netflix')!.next_due).toBe('2026-08-15'); // advanced
+    expect(store.recurring.find((r) => r.id === 'rec-netflix')!.next_due).toBe('2026-08-15');
   });
 });
 
 describe('statistics trends (B7)', () => {
-  // Like the dues/banner tests, the trend window ends at the live month, so these assume
-  // "now" is the seed month (July 2026); seed data is July-only, so July is the current point.
   it('exposes a 6-month window with the live month flagged partial', async () => {
     const store = useLedgerStore();
     store.month = MONTH;
@@ -382,7 +368,7 @@ describe('statistics trends (B7)', () => {
     expect(now).toBe(MONTH);
     const last = store.savingsTrend[5]!;
     expect(last.month).toBe(MONTH);
-    expect(last.partial).toBe(true); // drawn dashed, excluded from mom_change (§8.7)
+    expect(last.partial).toBe(true);
     expect(store.savingsTrend.slice(0, 5).every((p) => !p.partial)).toBe(true);
   });
 
@@ -393,19 +379,18 @@ describe('statistics trends (B7)', () => {
     const nowExpense = () => store.expenseTrend[5]!.value;
     const nowSaved = () => store.savingsTrend[5]!.value;
 
-    expect(nowExpense()).toBe(1350000); // July seed E = ₱13,500
+    expect(nowExpense()).toBe(1350000);
     const savedBefore = nowSaved();
 
     await store.addTransaction({
       amount: 25000, kind: 'expense', account_id: 'acc-cash',
       to_account_id: null, category_id: 'cat-food', date: '2026-07-22', note: null,
     });
-    expect(nowExpense()).toBe(1375000); // recomputed, not cached
+    expect(nowExpense()).toBe(1375000);
 
-    await store.deleteTransaction('txn-expense-2'); // −₱4,500 transport
-    expect(nowExpense()).toBe(925000); // 1,375,000 − 450,000
+    await store.deleteTransaction('txn-expense-2');
+    expect(nowExpense()).toBe(925000);
 
-    // A regular→savings contribution lifts the cumulative savings point (and only it).
     await store.addTransaction({
       amount: 300000, kind: 'transfer', account_id: 'acc-cash',
       to_account_id: 'acc-bank', category_id: null, date: '2026-07-23', note: null,
@@ -417,11 +402,9 @@ describe('statistics trends (B7)', () => {
     const store = useLedgerStore();
     store.month = MONTH;
     await store.load();
-    // Seed: Σ spent 13,500 vs Σ cap 15,000 → −10% (under). No prior-month rate → delta null.
     expect(store.spendVsBudget).toBeCloseTo(-10);
     expect(store.savingsRateDelta).toBeNull();
 
-    // Completed months are all empty in the seed-only fixture → headline change is "—".
     expect(store.expenseTrendChange).toBeNull();
   });
 
@@ -429,12 +412,11 @@ describe('statistics trends (B7)', () => {
     const store = useLedgerStore();
     store.month = MONTH;
     await store.load();
-    // July seed: I 20,000 − E 13,500 − S_net 0 = ₱6,500.
     expect(store.netTrend[5]!.value).toBe(650000);
 
     const income = store.transactions.find((t) => t.id === 'txn-income-1')!;
     await store.updateTransaction({ ...income, amount: 2500000 });
-    expect(store.netTrend[5]!.value).toBe(1150000); // 25,000 − 13,500
+    expect(store.netTrend[5]!.value).toBe(1150000);
   });
 });
 
@@ -458,10 +440,10 @@ describe('investments (B8)', () => {
 
     expect(store.investmentValues).toHaveLength(2);
     const view = store.investmentsView.find((i) => i.account.id === 'acc-mp2')!;
-    expect(view.marketValue).toBe(1320000); // latest snapshot
-    expect(view.returns).toBe(120000); // 1,320,000 − 1,200,000 basis (opening balance)
-    expect(view.returnPct).toBeCloseTo(10); // 120,000 / 1,200,000
-    expect(view.periodGrowth).toBe(30000); // 1,320,000 − 1,290,000 − 0 contributions
+    expect(view.marketValue).toBe(1320000);
+    expect(view.returns).toBe(120000);
+    expect(view.returnPct).toBeCloseTo(10);
+    expect(view.periodGrowth).toBe(30000);
   });
 
   it('nets a deposit out of period growth — deposits ≠ gains (invariant 10)', async () => {
@@ -479,10 +461,8 @@ describe('investments (B8)', () => {
     });
 
     const view = store.investmentsView.find((i) => i.account.id === 'acc-mp2')!;
-    // Raw value delta is 520,000, but 200,000 of it was fresh capital → real gain 320,000.
     expect(view.periodGrowth).toBe(320000);
-    // The deposit joins the cost basis: 1,200,000 + 200,000 = 1,400,000.
-    expect(view.returns).toBe(120000); // 1,520,000 − 1,400,000
+    expect(view.returns).toBe(120000);
   });
 
   it('logInvestmentValue upserts one snapshot per account per month', async () => {
@@ -496,14 +476,13 @@ describe('investments (B8)', () => {
     expect(store.investmentValues).toHaveLength(1);
     expect(store.investmentsView.find((i) => i.account.id === 'acc-mp2')!.marketValue).toBe(1300000);
 
-    await store.logInvestmentValue('acc-mp2', 1310000, MONTH); // same month → overwrite, no dupe
+    await store.logInvestmentValue('acc-mp2', 1310000, MONTH);
     expect(store.investmentValues).toHaveLength(1);
     expect(store.investmentsView.find((i) => i.account.id === 'acc-mp2')!.marketValue).toBe(1310000);
   });
 });
 
 describe('credit card (B9)', () => {
-  /** The wireframe D3 card: ₱30,000 limit, statement on the 15th, 1 pt / ₱25. */
   async function addCard(): Promise<void> {
     await createAccountsRepo(dbRef.current!).create({
       id: 'acc-rcbc', name: 'RCBC Flex', type: 'credit_card', starting_balance: 0, essence_color: '#B3282D',
@@ -511,7 +490,6 @@ describe('credit card (B9)', () => {
     });
   }
 
-  /** June ₱4,890 (on the statement) + ₱1,200 (after it), July ₱4,200 charged. */
   async function addCharges(): Promise<void> {
     const txns = createTransactionsRepo(dbRef.current!);
     const rows: Array<[string, number, string]> = [
@@ -534,19 +512,18 @@ describe('credit card (B9)', () => {
     const store = useLedgerStore();
     store.month = MONTH;
     await store.load();
-    // Pay the June statement in full from cash (regular → regular, so S_net is untouched).
     await store.addTransaction({
       amount: 489000, kind: 'transfer', account_id: 'acc-cash',
       to_account_id: 'acc-rcbc', category_id: null, date: '2026-07-05', note: 'June statement',
     });
 
     const card = store.creditCardsView.find((c) => c.account.id === 'acc-rcbc')!;
-    expect(card.owed).toBe(540000); // 4,890 + 1,200 + 4,200 − 4,890
-    expect(card.utilization).toBeCloseTo(18); // of the ₱30,000 limit
-    expect(card.cardSpend).toBe(420000); // July charges only — the payment is not spend
-    expect(card.incomeShare).toBeCloseTo(21); // of the ₱20,000 seed income
-    expect(card.points).toBe(168); // floor(4,200 / 25)
-    expect(card.previousStatement).toBe(489000); // June 15 snapshot, not the 24th charge
+    expect(card.owed).toBe(540000);
+    expect(card.utilization).toBeCloseTo(18);
+    expect(card.cardSpend).toBe(420000);
+    expect(card.incomeShare).toBeCloseTo(21);
+    expect(card.points).toBe(168);
+    expect(card.previousStatement).toBe(489000);
     expect(card.paidInFull).toBe(true);
     expect(card.healthy).toBe(true);
     expect(store.cardHealthByAccount.get('acc-rcbc')!.owed).toBe(540000);
@@ -572,7 +549,6 @@ describe('credit card (B9)', () => {
     const after = await snapshot();
     expect(expenses(after.accounts, after.txns, MONTH)).toBe(eBefore);
     expect(cashFlow(after.accounts, after.txns, MONTH)).toBe(flowBefore);
-    // …and the debt really moved: owed dropped by exactly the payment.
     expect(store.creditCardsView.find((c) => c.account.id === 'acc-rcbc')!.owed).toBe(owedBefore - 489000);
   });
 
@@ -584,7 +560,7 @@ describe('credit card (B9)', () => {
     await store.load();
 
     let card = store.creditCardsView.find((c) => c.account.id === 'acc-rcbc')!;
-    expect(card.paidInFull).toBe(false); // June's ₱4,890 statement is still outstanding
+    expect(card.paidInFull).toBe(false);
     expect(card.checks.paidInFull).toBe('bad');
     expect(card.healthy).toBe(false);
     expect(card.estimatedInterest).toBe(Math.round(card.owed * 0.035));
@@ -607,10 +583,10 @@ describe('budget home calendar + graph wiring (E2)', () => {
     store.month = MONTH;
     await store.load();
 
-    expect(store.monthCells).toHaveLength(35); // 2 leading blanks + 31 days + 2 trailing
+    expect(store.monthCells).toHaveLength(35);
     const dayOf = (day: number) => store.monthCells.find((c) => c.day === day)!;
-    expect(dayOf(5).spend).toBe(900000); // seed food expense
-    expect(dayOf(6).spend).toBe(450000); // seed transport expense
+    expect(dayOf(5).spend).toBe(900000);
+    expect(dayOf(6).spend).toBe(450000);
     expect(dayOf(12).spend).toBe(0);
 
     await store.addTransaction({
@@ -629,7 +605,7 @@ describe('budget home calendar + graph wiring (E2)', () => {
     await store.load();
     expect(store.dayCap).toBeCloseTo(1500000 / 31);
 
-    await store.setMonth('2026-08'); // no caps seeded there
+    await store.setMonth('2026-08');
     expect(store.dayCap).toBeNull();
     expect(store.monthCells.some((c) => c.level === 'over')).toBe(false);
   });
@@ -639,12 +615,11 @@ describe('budget home calendar + graph wiring (E2)', () => {
     store.month = MONTH;
     await store.load();
     expect(store.weekDays).toHaveLength(7);
-    // Browsing a past month ends the window on that month's last day.
     await store.setMonth('2026-06');
     expect(store.weekDays[6]?.date).toBe('2026-06-30');
     expect(store.weekTotal).toBe(0);
     expect(store.previousWeekTotal).toBe(0);
-    expect(store.weekChange).toBeNull(); // no division by zero
+    expect(store.weekChange).toBeNull();
     expect(store.weekAverage).toBe(0);
   });
 });
@@ -908,10 +883,10 @@ describe('ledger store (B12 gamification)', () => {
   }
 
   it('counts a saving week per ISO week, not per log day', async () => {
-    await contribution('c1', 100000, '2026-06-30'); // W27
-    await contribution('c2', 50000, '2026-07-07'); // W28
-    await contribution('c3', 50000, '2026-07-09'); // W28 again — same week, still one
-    await contribution('c4', 50000, '2026-07-14'); // W29 (today)
+    await contribution('c1', 100000, '2026-06-30');
+    await contribution('c2', 50000, '2026-07-07');
+    await contribution('c3', 50000, '2026-07-09');
+    await contribution('c4', 50000, '2026-07-14');
     const store = useLedgerStore();
     await store.load();
 
@@ -920,14 +895,14 @@ describe('ledger store (B12 gamification)', () => {
   });
 
   it('recomputes the streak when a transaction is deleted (invariant 4)', async () => {
-    await contribution('c1', 100000, '2026-06-30'); // W27
-    await contribution('c2', 50000, '2026-07-07'); // W28
-    await contribution('c3', 50000, '2026-07-14'); // W29
+    await contribution('c1', 100000, '2026-06-30');
+    await contribution('c2', 50000, '2026-07-07');
+    await contribution('c3', 50000, '2026-07-14');
     const store = useLedgerStore();
     await store.load();
     expect(store.savingStreak.weeks).toBe(3);
 
-    await store.deleteTransaction('c2'); // W28 now has no saving — the streak breaks there
+    await store.deleteTransaction('c2');
     expect(store.savingStreak.weeks).toBe(1);
   });
 
@@ -940,7 +915,7 @@ describe('ledger store (B12 gamification)', () => {
 
   it('sweeping moves the leftover into savings and counts the week double', async () => {
     await juneUnderBudget();
-    await contribution('c1', 50000, '2026-07-07'); // W28
+    await contribution('c1', 50000, '2026-07-07');
     const store = useLedgerStore();
     await store.load();
     expect(store.savingStreak.weeks).toBe(1);
@@ -1264,20 +1239,17 @@ describe('M7 store regressions (BUG-004, BUG-018, BUG-020, BUG-021, BUG-022)', (
     store.month = MONTH;
     await store.load();
 
-    // Viewing a different month still refreshes liveMonthBudgets & spendVsBudget when setCap targets liveMonth.
     await store.setMonth('2026-05');
-    expect(store.spendVsBudget).toBeCloseTo(-10); // 13,500 / 15,000 - 1
-    await store.setCap('cat-food', 2000000, MONTH); // total live cap becomes 25,000
+    expect(store.spendVsBudget).toBeCloseTo(-10);
+    await store.setCap('cat-food', 2000000, MONTH);
     expect(store.liveMonthBudgets.find((b) => b.category_id === 'cat-food')?.cap_amount).toBe(2000000);
-    expect(store.spendVsBudget).toBeCloseTo(-46); // (13,500 - 25,000) / 25,000 * 100
+    expect(store.spendVsBudget).toBeCloseTo(-46);
 
-    // Targeting shiftMonthKey(liveMonth, -1) refreshes lastMonthBudgets -> underBudgetSweep updates.
     expect(store.underBudgetSweep).toBeNull();
     await store.setCap('cat-food', 1000000, '2026-06');
     expect(store.underBudgetSweep).toEqual({ month: '2026-06', leftover: 120000 });
 
-    // Month rollover reloads liveMonthBudgets (August) and lastMonthBudgets (July).
-    await store.setCap('cat-food', 1000000, MONTH); // restore July leftover to 150,000 (15,000 - 13,500)
+    await store.setCap('cat-food', 1000000, MONTH);
     store.today = '2026-08-01';
     await settle();
     expect(store.liveMonth).toBe('2026-08');
@@ -1296,12 +1268,10 @@ describe('M7 store regressions (BUG-004, BUG-018, BUG-020, BUG-021, BUG-022)', (
 
     const raw = await store.exportBackupJson('2026-07-21T08:00:00.000Z');
     const broken = JSON.parse(raw);
-    // Duplicate primary key inside transactions triggers a mid-restore SQL error AFTER DELETEs ran.
     broken.tables.transactions.push({ ...broken.tables.transactions[0] });
 
     await expect(store.restoreBackup(broken)).rejects.toThrow();
 
-    // Existing DB rows must remain completely intact (rolled back, not wiped).
     const accounts = await createAccountsRepo(dbRef.current!).list();
     const txns = await createTransactionsRepo(dbRef.current!).list();
     expect(accounts).toHaveLength(2);
@@ -1314,7 +1284,6 @@ describe('Phase 1 Batch 2 store guards (BUG-06, BUG-07)', () => {
     const store = useLedgerStore();
     await store.load();
 
-    // Seed accounts: 'Cash' (acc-cash) and 'BPI' (acc-bank)
     await expect(
       store.saveAccount({
         id: 'acc-dup',
@@ -1333,7 +1302,6 @@ describe('Phase 1 Batch 2 store guards (BUG-06, BUG-07)', () => {
     const cash = store.accounts.find((a) => a.id === 'acc-cash')!;
     await expect(store.saveAccount({ ...cash, name: '  BPI  ' })).rejects.toThrow(DUPLICATE_ACCOUNT_ERROR);
 
-    // Renaming self with extra spaces/casing succeeds
     await expect(store.saveAccount({ ...cash, name: '  cash ' })).resolves.toBeUndefined();
   });
 
@@ -1342,22 +1310,18 @@ describe('Phase 1 Batch 2 store guards (BUG-06, BUG-07)', () => {
     await store.load();
     expect(store.accounts.filter((a) => !a.archived)).toHaveLength(2);
 
-    // Archiving one of two active accounts succeeds & keeps historical balances/transactions
     await store.archiveAccount('acc-cash');
     expect(store.accounts.find((a) => a.id === 'acc-cash')?.archived).toBe(true);
     expect(store.accounts.filter((a) => !a.archived)).toHaveLength(1);
     expect(store.transactions.some((t) => t.account_id === 'acc-cash')).toBe(true);
 
-    // Archiving an already archived account is a safe no-op
     await expect(store.archiveAccount('acc-cash')).resolves.toBeUndefined();
 
-    // Archiving the last remaining active account is blocked in both archiveAccount and saveAccount
     await expect(store.archiveAccount('acc-bank')).rejects.toThrow('Cannot archive the last active account.');
     const bank = store.accounts.find((a) => a.id === 'acc-bank')!;
     await expect(store.saveAccount({ ...bank, archived: true })).rejects.toThrow('Cannot archive the last active account.');
     expect(store.accounts.find((a) => a.id === 'acc-bank')?.archived).toBe(false);
 
-    // Creating a new active account with the archived account's name is allowed
     await expect(
       store.saveAccount({
         id: 'acc-cash-2',
@@ -1428,7 +1392,7 @@ describe('Phase 1 Batch 2 store guards (BUG-06, BUG-07)', () => {
 
     const store = useLedgerStore();
     store.month = MONTH;
-    await store.load(); // triggers runRecurring(today='2026-07-14')
+    await store.load();
 
     expect(store.autoTransferByAccount.has('acc-archived')).toBe(false);
     expect(store.duesRows.some((r) => r.id === 'rec-arch-auto' || r.id === 'rec-arch-manual')).toBe(false);
