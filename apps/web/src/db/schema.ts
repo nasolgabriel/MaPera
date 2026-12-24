@@ -1,4 +1,3 @@
-// Schema per README §7.1. All amounts are integer centavos. Dates are ISO strings (YYYY-MM-DD).
 export const SCHEMA_VERSION = 1;
 
 export const CREATE_TABLES_SQL = `
@@ -107,4 +106,6 @@ CREATE TABLE IF NOT EXISTS sweeps (
   month TEXT NOT NULL UNIQUE,
   transaction_id TEXT NOT NULL REFERENCES transactions(id)
 );
+
+CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date DESC);
 `;

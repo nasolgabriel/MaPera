@@ -61,21 +61,16 @@ describe('accountsRepo', () => {
     await repo.create({ ...base, id: 'a1', name: 'BDO Savings' });
     await repo.create({ ...base, id: 'a2', name: 'GCash' });
 
-    // Normalized active duplicate rejected on create
     await expect(repo.create({ ...base, id: 'a3', name: '  bdo   savings ' })).rejects.toThrow(DUPLICATE_ACCOUNT_ERROR);
 
-    // Normalized active duplicate rejected on update (another account)
     await expect(repo.update({ ...base, id: 'a2', name: 'bdo savings' })).rejects.toThrow(DUPLICATE_ACCOUNT_ERROR);
 
-    // Updating self with different casing/spacing is allowed
     await expect(repo.update({ ...base, id: 'a1', name: '  BDO  Savings ' })).resolves.toBeUndefined();
 
-    // Same name allowed when the new account is archived, or when existing matching account is archived
     await expect(repo.create({ ...base, id: 'a-arch', name: 'bdo savings', archived: true })).resolves.toBeUndefined();
     await repo.update({ ...base, id: 'a1', name: 'BDO Savings', archived: true });
     await expect(repo.create({ ...base, id: 'a4', name: 'bdo savings', archived: false })).resolves.toBeUndefined();
 
-    // Legacy compatibility: skipUniqueCheck inserts active duplicate without SQLite UNIQUE crash, and archiving it succeeds
     await expect(
       repo.create({ ...base, id: 'a-legacy-dup', name: 'BDO   Savings', archived: false }, { skipUniqueCheck: true }),
     ).resolves.toBeUndefined();
@@ -83,7 +78,6 @@ describe('accountsRepo', () => {
       repo.update({ ...base, id: 'a-legacy-dup', name: 'BDO   Savings', archived: true }),
     ).resolves.toBeUndefined();
 
-    // Pre-existing duplicate active rows inserted via raw SQL do not crash reads/updates
     await db.run(
       `INSERT INTO accounts (id, name, type, starting_balance, essence_color, archived) VALUES (?, ?, ?, ?, ?, ?)`,
       ['a-raw-dup', 'bdo savings', 'bank', 0, '#1E3A6E', 0],
@@ -257,7 +251,7 @@ describe('seed', () => {
 
     const income = transactions.filter((t) => t.kind === 'income').reduce((sum, t) => sum + t.amount, 0);
     const expense = transactions.filter((t) => t.kind === 'expense').reduce((sum, t) => sum + t.amount, 0);
-    expect(income - expense).toBe(650000); // cash_flow(t) = +₱6,500.00 in centavos
+    expect(income - expense).toBe(650000);
   });
 });
 

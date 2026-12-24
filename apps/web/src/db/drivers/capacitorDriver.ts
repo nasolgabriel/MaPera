@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 import type { SqlDriver } from '../driver';
-import { CREATE_TABLES_SQL } from '../schema';
+import { CREATE_TABLES_SQL, SCHEMA_VERSION } from '../schema';
 
 const DB_NAME = 'mapera';
 
@@ -14,7 +14,6 @@ export function encryptionSupported(): boolean {
   return Capacitor.getPlatform() !== 'web';
 }
 
-// Real driver for device + browser (jeep-sqlite web fallback registered in main.ts).
 export async function createCapacitorDriver(secret: DbSecret | null = null): Promise<SqlDriver> {
   const sqlite = new SQLiteConnection(CapacitorSQLite);
   const encrypted = secret !== null && encryptionSupported();
@@ -33,7 +32,7 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
     await sqlite.closeConnection(DB_NAME, false);
   }
 
-  const db = await sqlite.createConnection(DB_NAME, encrypted, mode, 1, false);
+  const db = await sqlite.createConnection(DB_NAME, encrypted, mode, SCHEMA_VERSION, false);
   await db.open();
   await db.execute(CREATE_TABLES_SQL);
 
@@ -58,7 +57,6 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
         try {
           await db.rollbackTransaction();
         } catch {
-          // Preserve the original failure when rollback also throws.
         }
         throw err;
       } finally {

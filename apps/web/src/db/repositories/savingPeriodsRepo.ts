@@ -7,7 +7,6 @@ function toSavingPeriod(row: Row): SavingPeriod {
   return { ...row, streak_counted: !!row.streak_counted };
 }
 
-// PK is `period` (ISO week), not `id` — matches README §7.1.
 export function createSavingPeriodsRepo(db: SqlDriver) {
   return {
     async create(s: SavingPeriod): Promise<void> {

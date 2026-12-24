@@ -19,6 +19,13 @@ export function createBudgetsRepo(db: SqlDriver) {
     async listByMonth(month: string): Promise<Budget[]> {
       return db.query<Budget>('SELECT * FROM budgets WHERE month = ?', [month]);
     },
+    async getByCategoryAndMonth(categoryId: string, month: string): Promise<Budget | null> {
+      const rows = await db.query<Budget>(
+        'SELECT * FROM budgets WHERE category_id = ? AND month = ? LIMIT 1',
+        [categoryId, month],
+      );
+      return rows[0] ?? null;
+    },
     async update(b: Budget): Promise<void> {
       await db.run(
         `UPDATE budgets SET category_id = ?, month = ?, cap_amount = ? WHERE id = ?`,

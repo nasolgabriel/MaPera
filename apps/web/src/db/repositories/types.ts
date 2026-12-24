@@ -74,7 +74,6 @@ export interface SavedItem {
 export interface SplitPreset {
   id: string;
   name: string;
-  /** JSON array of split buckets — parse with domain/split parsePresetBuckets, never eval. */
   buckets: string;
 }
 
@@ -89,9 +88,7 @@ export interface SavingPeriod {
 export interface InvestmentValue {
   id: string;
   account_id: string;
-  /** Month the market value was logged for, 'YYYY-MM'. One snapshot per account per month. */
   month: string;
-  /** The account's market value at that month, integer centavos (§7.7). */
   value: number;
 }
 

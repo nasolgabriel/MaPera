@@ -2,7 +2,6 @@ import initSqlJs, { type Database } from 'sql.js';
 import type { SqlDriver } from '../driver';
 import { CREATE_TABLES_SQL } from '../schema';
 
-// In-memory sql.js driver. Used by tests only — real app uses capacitorDriver.
 export async function createSqlJsDriver(): Promise<SqlDriver> {
   const SQL = await initSqlJs();
   const db: Database = new SQL.Database();

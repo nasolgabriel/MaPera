@@ -16,6 +16,13 @@ export function createInvestmentValuesRepo(db: SqlDriver) {
     async list(): Promise<InvestmentValue[]> {
       return db.query<InvestmentValue>('SELECT * FROM investment_values ORDER BY month', []);
     },
+    async getByAccountAndMonth(accountId: string, month: string): Promise<InvestmentValue | null> {
+      const rows = await db.query<InvestmentValue>(
+        'SELECT * FROM investment_values WHERE account_id = ? AND month = ? LIMIT 1',
+        [accountId, month],
+      );
+      return rows[0] ?? null;
+    },
     async update(v: InvestmentValue): Promise<void> {
       await db.run(
         `UPDATE investment_values SET account_id = ?, month = ?, value = ? WHERE id = ?`,
