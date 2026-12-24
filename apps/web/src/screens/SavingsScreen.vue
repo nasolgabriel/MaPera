@@ -10,53 +10,19 @@ import GoalEditorSheet from '../components/GoalEditorSheet.vue';
 import InvestmentValueSheet from '../components/InvestmentValueSheet.vue';
 import { goalFraction, goalToGo } from '../domain/savings';
 import { essenceFor, essenceInk, essenceVars } from '../theme/essence';
+import { ACCOUNT_TYPE_LABEL, accountInitials } from '../utils/accountDisplay';
+import { formatMonthShortYear, ordinal } from '../utils/dateFormat';
+import {
+  formatMilestone,
+  formatPesoSpaced as pesoWhole,
+  formatPesoTrimmed as balanceText,
+  formatWholePesos,
+} from '../utils/money';
 import type { Account, Goal } from '../db/repositories/types';
 
 const store = useLedgerStore();
 const theme = useThemeStore();
 const router = useRouter();
-
-const TYPE_LABEL: Record<Account['type'], string> = {
-  cash: 'Cash',
-  ewallet: 'E-wallet',
-  bank: 'Bank',
-  investment: 'Investment',
-  credit_card: 'Credit card',
-};
-
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos);
-  const opts =
-    abs % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
-}
-
-function balanceText(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos) / 100;
-  return `${sign}₱${abs.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
-
-function monthText(month: string | null): string {
-  if (month === null) return '—';
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' });
-}
-
-function ordinal(day: number): string {
-  const tens = day % 100;
-  if (tens >= 11 && tens <= 13) return `${day}th`;
-  return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`;
-}
-
-function autoBadge(accountId: string): string | null {
-  const t = store.autoTransferByAccount.get(accountId);
-  if (!t) return null;
-  return `Auto ₱${(t.amount / 100).toLocaleString('en-PH', { maximumFractionDigits: 0 })} / ${ordinal(t.dueDay)}`;
-}
 
 type InvestView = (typeof store)['investmentsView'][number];
 const investByAccount = computed(() => new Map(store.investmentsView.map((i) => [i.account.id, i])));
@@ -75,29 +41,50 @@ function growthLabel(inv: InvestView): string | null {
   return `${sign}${pesoWhole(Math.abs(inv.periodGrowth))} this month`;
 }
 
+const savingsRows = computed(() =>
+  store.savingsAccountsView.map((row) => {
+    const auto = store.autoTransferByAccount.get(row.account.id);
+    const inv = investByAccount.value.get(row.account.id) ?? null;
+    return {
+      account: row.account,
+      style: essenceVars(row.account.essence_color),
+      avatarColor: essenceInk(essenceFor(row.account.essence_color, theme.resolved)),
+      initials: accountInitials(row.account.name),
+      typeLabel: ACCOUNT_TYPE_LABEL[row.account.type],
+      autoBadge: auto ? `Auto ₱${formatWholePesos(auto.amount)} / ${ordinal(auto.dueDay)}` : null,
+      balanceLabel: balanceText(row.balance),
+      inv: inv
+        ? {
+            hasValue: inv.marketValue !== null,
+            marketLabel: inv.marketValue !== null ? balanceText(inv.marketValue) : null,
+            returns: returnsLabel(inv),
+            growth: growthLabel(inv),
+          }
+        : null,
+    };
+  }),
+);
+
+const goalRows = computed(() =>
+  store.goals.map((g) => {
+    const proj = store.goalProjections.get(g.id) ?? null;
+    return {
+      goal: g,
+      fraction: goalFraction(g),
+      toGoLabel: pesoWhole(goalToGo(g)),
+      estLabel: proj === null ? '—' : formatMonthShortYear(proj),
+    };
+  }),
+);
+
 const growthLine = computed(() => {
   const weeks = store.savingStreak.weeks;
   const streakText = weeks === 0 ? 'no streak yet' : `${weeks}-week streak`;
   const next = store.nextMilestone;
   if (next === null || next.toGo === null) return streakText;
-  return `${streakText} · ₱${Math.round(next.toGo / 100).toLocaleString('en-PH')} to ${milestoneLabel(next.amount)} milestone`;
+  return `${streakText} · ₱${formatWholePesos(next.toGo)} to ${formatMilestone(next.amount)} milestone`;
 });
 
-function milestoneLabel(amount: number): string {
-  const pesos = amount / 100;
-  return pesos >= 1000 ? `₱${pesos / 1000}k` : `₱${pesos}`;
-}
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0] ?? '')
-    .join('')
-    .toUpperCase();
-}
-
-// ── sheets ──
 const addingTo = ref<Goal | null>(null);
 const editing = ref<Goal | null>(null);
 const creating = ref(false);
@@ -161,16 +148,11 @@ async function onGoalRemove(id: string): Promise<void> {
   }
 }
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
-</script>
-
-<template>
+onMounted(() => store.ensureLoaded());
+</script><template>
   <main class="screen">
     <h1 class="title">Savings</h1>
 
-    <!-- Division 1: Total Savings Hero -->
     <section class="hero" data-tour-id="savings-hero">
       <span class="hero-label">Your total saved</span>
       <span class="hero-amount amount">{{ pesoWhole(store.totalSavedAmount) }}</span>
@@ -183,7 +165,6 @@ onMounted(async () => {
       </button>
     </section>
 
-    <!-- Division 2: Savings & Investment Accounts -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Accounts ({{ store.savingsAccountsView.length }})</h2>
@@ -195,57 +176,56 @@ onMounted(async () => {
 
       <ul class="accounts">
         <li
-          v-for="row in store.savingsAccountsView"
+          v-for="row in savingsRows"
           :key="row.account.id"
           class="acct essence ui-card"
-          :style="essenceVars(row.account.essence_color)"
+          :style="row.style"
         >
           <div class="acct-top">
             <div class="acct-lead">
               <span
                 class="acct-avatar"
-                :style="{ color: essenceInk(essenceFor(row.account.essence_color, theme.resolved)) }"
+                :style="{ color: row.avatarColor }"
                 aria-hidden="true"
-              >{{ initials(row.account.name) }}</span>
+              >{{ row.initials }}</span>
               <div class="acct-info">
                 <div class="acct-name">{{ row.account.name }}</div>
                 <div class="acct-type">
-                  {{ TYPE_LABEL[row.account.type] }}<template v-if="autoBadge(row.account.id)"> · <span class="auto-badge">{{ autoBadge(row.account.id) }}</span></template>
+                  {{ row.typeLabel }}<template v-if="row.autoBadge"> · <span class="auto-badge">{{ row.autoBadge }}</span></template>
                 </div>
               </div>
             </div>
             <div class="acct-balance amount">
-              {{ balanceText(row.balance) }}
+              {{ row.balanceLabel }}
             </div>
           </div>
 
-          <div v-if="investByAccount.get(row.account.id)" class="invest">
-            <span v-if="investByAccount.get(row.account.id)!.marketValue !== null" class="invest-figs">
-              <span>market <strong class="mono">{{ balanceText(investByAccount.get(row.account.id)!.marketValue!) }}</strong></span>
-              <template v-if="returnsLabel(investByAccount.get(row.account.id)!)">
-                <span class="ret mono" :class="returnsLabel(investByAccount.get(row.account.id)!)!.tone">
-                  {{ returnsLabel(investByAccount.get(row.account.id)!)!.text }}
+          <div v-if="row.inv" class="invest">
+            <span v-if="row.inv.hasValue" class="invest-figs">
+              <span>market <strong class="mono">{{ row.inv.marketLabel }}</strong></span>
+              <template v-if="row.inv.returns">
+                <span class="ret mono" :class="row.inv.returns.tone">
+                  {{ row.inv.returns.text }}
                 </span>
               </template>
-              <span v-if="growthLabel(investByAccount.get(row.account.id)!)" class="growth mono">
-                {{ growthLabel(investByAccount.get(row.account.id)!) }}
+              <span v-if="row.inv.growth" class="growth mono">
+                {{ row.inv.growth }}
               </span>
             </span>
             <span v-else class="invest-figs empty-value">No market value logged yet</span>
             <button type="button" class="log-value" @click="openValue(row.account)">
-              {{ investByAccount.get(row.account.id)!.marketValue !== null ? 'update value' : 'log value' }}
+              {{ row.inv.hasValue ? 'update value' : 'log value' }}
             </button>
           </div>
         </li>
 
-        <li v-if="store.savingsAccountsView.length === 0" class="empty-acct ui-card">
+        <li v-if="savingsRows.length === 0" class="empty-acct ui-card">
           <span>No savings accounts yet.</span>
           <button type="button" class="acct-link" @click="router.push('/accounts')">Add savings account</button>
         </li>
       </ul>
     </section>
 
-    <!-- Division 3: Savings Goals -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Goals ({{ store.goals.length }})</h2>
@@ -253,19 +233,19 @@ onMounted(async () => {
       </div>
 
       <ul class="goals">
-        <li v-for="g in store.goals" :key="g.id" class="goal ui-card">
-          <button type="button" class="goal-main" :aria-label="`Edit ${g.name}`" @click="openEdit(g)">
-            <GoalRing :fraction="goalFraction(g)" :size="46" />
+        <li v-for="item in goalRows" :key="item.goal.id" class="goal ui-card">
+          <button type="button" class="goal-main" :aria-label="`Edit ${item.goal.name}`" @click="openEdit(item.goal)">
+            <GoalRing :fraction="item.fraction" :size="46" />
             <span class="goal-text">
-              <span class="goal-name">{{ g.name }}</span>
+              <span class="goal-name">{{ item.goal.name }}</span>
               <span class="goal-meta">
-                <span class="mono">{{ pesoWhole(goalToGo(g)) }}</span> to go · Est. {{ monthText(store.goalProjections.get(g.id) ?? null) }}
+                <span class="mono">{{ item.toGoLabel }}</span> to go · Est. {{ item.estLabel }}
               </span>
             </span>
           </button>
-          <button type="button" class="goal-add" :aria-label="`Add to ${g.name}`" @click="openAdd(g)">+ add</button>
+          <button type="button" class="goal-add" :aria-label="`Add to ${item.goal.name}`" @click="openAdd(item.goal)">+ add</button>
         </li>
-        <li v-if="store.goals.length === 0" class="empty ui-card">
+        <li v-if="goalRows.length === 0" class="empty ui-card">
           No goals yet. Tap + New goal to start one.
         </li>
       </ul>

@@ -5,6 +5,8 @@ import { useThemeStore } from '../stores/theme';
 import BackButton from '../components/BackButton.vue';
 import AccountEditorSheet from '../components/AccountEditorSheet.vue';
 import { essenceFor, essenceInk, essenceShades, essenceVars } from '../theme/essence';
+import { ACCOUNT_TYPE_LABEL, accountInitials } from '../utils/accountDisplay';
+import { formatPesoSpaced } from '../utils/money';
 import type { Account } from '../db/repositories/types';
 
 const store = useLedgerStore();
@@ -14,37 +16,23 @@ const editing = ref<Account | 'new' | null>(null);
 const saving = ref(false);
 const sheetError = ref<string | null>(null);
 
-const TYPE_LABEL: Record<Account['type'], string> = {
-  cash: 'Cash',
-  ewallet: 'E-wallet',
-  bank: 'Bank',
-  investment: 'Investment',
-  credit_card: 'Credit card',
-};
-
 const rows = computed(() => store.accounts.filter((a) => !a.archived));
 
-function peso(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const pesos = Math.abs(centavos) / 100;
-  return `${sign}₱ ${pesos.toLocaleString('en-PH', {
-    minimumFractionDigits: pesos % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
-function balanceText(account: Account): string {
-  return peso(store.accountBalances.get(account.id) ?? 0);
-}
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0] ?? '')
-    .join('')
-    .toUpperCase();
-}
+const accountRows = computed(() =>
+  rows.value.map((a) => {
+    const balance = store.accountBalances.get(a.id) ?? 0;
+    return {
+      account: a,
+      style: essenceVars(a.essence_color),
+      avatarColor: essenceInk(essenceFor(a.essence_color, theme.resolved)),
+      initials: accountInitials(a.name),
+      typeLabel: ACCOUNT_TYPE_LABEL[a.type],
+      balanceLabel: formatPesoSpaced(balance),
+      negative: balance < 0,
+      shades: essenceShades(a.essence_color),
+    };
+  }),
+);
 
 function openEditor(target: Account | 'new'): void {
   sheetError.value = null;
@@ -84,9 +72,7 @@ async function onArchive(id: string): Promise<void> {
   }
 }
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
+onMounted(() => store.ensureLoaded());
 </script>
 
 <template>
@@ -105,28 +91,28 @@ onMounted(async () => {
         <h2 class="ui-group-title">Active accounts ({{ rows.length }})</h2>
       </div>
 
-      <div v-if="rows.length > 0" class="ui-card-flush">
+      <div v-if="accountRows.length > 0" class="ui-card-flush">
         <ul class="accounts ui-divider-list">
-          <li v-for="a in rows" :key="a.id">
-            <button type="button" class="acct essence" :style="essenceVars(a.essence_color)" @click="openEditor(a)">
+          <li v-for="row in accountRows" :key="row.account.id">
+            <button type="button" class="acct essence" :style="row.style" @click="openEditor(row.account)">
               <span class="lead">
                 <span
                   class="acct-avatar"
-                  :style="{ color: essenceInk(essenceFor(a.essence_color, theme.resolved)) }"
+                  :style="{ color: row.avatarColor }"
                   aria-hidden="true"
-                >{{ initials(a.name) }}</span>
+                >{{ row.initials }}</span>
                 <span class="left">
-                  <span class="name">{{ a.name }}</span>
-                  <span class="meta">{{ TYPE_LABEL[a.type] }}</span>
+                  <span class="name">{{ row.account.name }}</span>
+                  <span class="meta">{{ row.typeLabel }}</span>
                 </span>
               </span>
               <span class="right">
                 <span
                   class="balance amount"
-                  :class="{ negative: (store.accountBalances.get(a.id) ?? 0) < 0 }"
-                >{{ balanceText(a) }}</span>
+                  :class="{ negative: row.negative }"
+                >{{ row.balanceLabel }}</span>
                 <span class="ladder" aria-hidden="true">
-                  <i v-for="(shade, i) in essenceShades(a.essence_color)" :key="i" :style="{ background: shade }"></i>
+                  <i v-for="(shade, i) in row.shades" :key="i" :style="{ background: shade }"></i>
                 </span>
               </span>
             </button>

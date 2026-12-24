@@ -1,25 +1,17 @@
 <script setup lang="ts">
-// §7.8 Credit-card health (wireframe D3). One panel per active credit card, for the month
-// the Budget home is showing — income_share and paid_in_full are both month-scoped (§8.6).
-// Every figure comes from the store's domain-wired creditCardsView (§4: no math in the .vue).
 import { computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
 import CreditCardHealth from '../components/CreditCardHealth.vue';
+import { formatMonthLong } from '../utils/dateFormat';
 
 const store = useLedgerStore();
 const router = useRouter();
 
-/** 'YYYY-MM' → 'July' — the month every figure on this screen is scoped to. */
-const monthLabel = computed(() => {
-  const [y, m] = store.month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
-});
+const monthLabel = computed(() => formatMonthLong(store.month));
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
+onMounted(() => store.ensureLoaded());
 </script>
 
 <template>
@@ -49,7 +41,6 @@ onMounted(async () => {
 .screen {
   max-width: 480px;
   margin: 0 auto;
-  /* clear the fixed hub button + safe area, like the other screens */
   padding: 12px 16px calc(108px + var(--safe-bottom));
   display: flex;
   flex-direction: column;

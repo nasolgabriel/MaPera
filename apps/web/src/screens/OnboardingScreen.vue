@@ -16,6 +16,7 @@ import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
 import { essenceInk } from '../theme/essence';
 import { essenceColors, type ThemePreference } from '../theme/tokens';
+import { formatPesoCompact as formatPeso } from '../utils/money';
 import { applyMoneyInputEvent, formatCentavosForInput } from '../utils/moneyInput';
 
 interface PresetAccountDef {
@@ -66,7 +67,6 @@ const onboarding = useOnboardingStore();
 const step = ref(1);
 const hydratedFromStore = ref(false);
 
-// Step 2 state
 const cashInput = ref('');
 const selectedPresets = ref<Record<PresetAccountDef['key'], boolean>>({
   gcash: false,
@@ -90,7 +90,6 @@ const step2Error = ref<string | null>(null);
 const savingStep2 = ref(false);
 const savedAccountIdsInSession = ref<Set<string>>(new Set());
 
-// Step 3 state
 const budgetMode = ref<'quick' | 'category'>('quick');
 const quickInput = ref('15,000');
 const categoryInputs = ref<Record<string, string>>({});
@@ -99,22 +98,10 @@ const step3Error = ref<string | null>(null);
 const savingStep3 = ref(false);
 const savedCapCategoriesInSession = ref<Set<string>>(new Set());
 
-// Step 4 state
 const hubTapped = ref(false);
 const hubHeld = ref(false);
 
-// Step 5 state
 const pinSheetOpen = ref(false);
-
-function formatPeso(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos);
-  const pesos = abs / 100;
-  return `${sign}₱${pesos.toLocaleString('en-PH', {
-    minimumFractionDigits: abs % 100 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
 
 function parseOptionalBalance(raw: string): number | null {
   if (raw.trim() === '') return 0;
@@ -165,20 +152,11 @@ function hydrateInitialDrafts(): void {
   }
 }
 
-watch(
-  () => store.loaded,
-  (isLoaded) => {
-    if (isLoaded) hydrateInitialDrafts();
-  },
-  { immediate: true },
-);
-
 onMounted(async () => {
-  if (!store.loaded) await store.load();
+  await store.ensureLoaded();
   hydrateInitialDrafts();
 });
 
-// Hardware back / Escape on Steps 2–5 & custom composer
 let unregisterStepDismiss: (() => void) | null = null;
 
 watch(
@@ -216,7 +194,6 @@ function skipOnboarding(): void {
   void router.replace('/');
 }
 
-// Step 2 handlers
 const selectedPresetList = computed(() =>
   PRESET_ACCOUNTS.filter((p) => selectedPresets.value[p.key]),
 );
@@ -425,7 +402,6 @@ async function commitStep2(): Promise<void> {
   }
 }
 
-// Step 3 handlers
 const expenseCategories = computed(() => store.categories.filter((c) => c.kind === 'expense'));
 
 const quickCentavos = computed<number | null>(() => {
@@ -569,7 +545,6 @@ async function skipCapsAndContinue(): Promise<void> {
   }
 }
 
-// Step 5 summary + PIN
 const activeAccounts = computed(() => store.accounts.filter((a) => !a.archived));
 
 const totalStartingBalance = computed(() =>
@@ -607,11 +582,8 @@ function finishOnboarding(): void {
   onboarding.complete();
   void router.replace('/');
 }
-</script>
-
-<template>
+</script><template>
   <main class="screen">
-    <!-- Top Chrome -->
     <header class="chrome">
       <div class="chrome-row">
         <button
@@ -663,7 +635,6 @@ function finishOnboarding(): void {
       </div>
     </header>
 
-    <!-- Step 1: Welcome -->
     <section v-if="step === 1" key="step-1" class="step-body step-enter">
       <div class="step-top">
         <div class="welcome-head">
@@ -725,7 +696,6 @@ function finishOnboarding(): void {
       </div>
     </section>
 
-    <!-- Step 2: Wallets -->
     <section v-else-if="step === 2" key="step-2" class="step-body step-enter">
       <div class="step-top">
         <div>
@@ -764,7 +734,6 @@ function finishOnboarding(): void {
           </button>
         </div>
 
-        <!-- Inline Custom Wallet Composer -->
         <div v-if="addingCustom" class="ui-card custom-composer">
           <div class="composer-head">
             <span class="composer-title">New custom wallet</span>
@@ -822,7 +791,6 @@ function finishOnboarding(): void {
           </p>
         </div>
 
-        <!-- Scrollable Wallet Balance Rows -->
         <div class="wallet-list mp-scroll">
           <div class="ui-card wallet-row">
             <div class="wallet-lead">
@@ -953,7 +921,6 @@ function finishOnboarding(): void {
       </div>
     </section>
 
-    <!-- Step 3: Monthly Budget -->
     <section v-else-if="step === 3" key="step-3" class="step-body step-enter">
       <div class="step-top">
         <div>
@@ -1117,7 +1084,6 @@ function finishOnboarding(): void {
       </div>
     </section>
 
-    <!-- Step 4: Hub Practice -->
     <section v-else-if="step === 4" key="step-4" class="step-body step-enter">
       <div class="step-top">
         <div>
@@ -1165,7 +1131,6 @@ function finishOnboarding(): void {
       </div>
     </section>
 
-    <!-- Step 5: Ready, Appearance & Optional PIN -->
     <section v-else key="step-5" class="step-body step-enter">
       <div class="step-top">
         <div>
@@ -1526,7 +1491,6 @@ function finishOnboarding(): void {
   text-underline-offset: 2px;
 }
 
-/* Step 2 */
 .chip-wrap {
   display: flex;
   flex-wrap: wrap;
@@ -1807,7 +1771,6 @@ function finishOnboarding(): void {
   font-weight: 600;
 }
 
-/* Step 3 */
 .mode-toggle {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1998,7 +1961,6 @@ function finishOnboarding(): void {
   color: var(--color-primary);
 }
 
-/* Step 4 */
 .check-row {
   padding: 12px 0;
   display: flex;
@@ -2042,7 +2004,6 @@ function finishOnboarding(): void {
   color: #FFFFFF;
 }
 
-/* Step 5 */
 .hero-summary {
   padding: 16px;
   border-radius: var(--radius-card);

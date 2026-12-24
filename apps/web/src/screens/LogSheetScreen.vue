@@ -4,23 +4,18 @@ import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { matchSavedItems, suggestedPrice } from '../domain/savedItems';
+import { ACCOUNT_TYPE_LABEL } from '../utils/accountDisplay';
 import { formatDisplayDate } from '../utils/dateFormat';
+import { formatPesoCurrency } from '../utils/money';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import DatePickerSheet from '../components/DatePickerSheet.vue';
 import PaydaySplitSheet from '../components/PaydaySplitSheet.vue';
 import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
-import type { Account, SavedItem, Transaction } from '../db/repositories/types';
+import type { SavedItem, Transaction } from '../db/repositories/types';
 
 type Kind = 'expense' | 'income' | 'saving';
 type PickerKind = 'from' | 'to' | 'account' | null;
 const KINDS = ['expense', 'income', 'saving'] as const;
-const ACCOUNT_TYPE_LABEL: Record<Account['type'], string> = {
-  cash: 'Cash',
-  ewallet: 'E-wallet',
-  bank: 'Bank',
-  investment: 'Investment',
-  credit_card: 'Credit card',
-};
 
 const router = useRouter();
 const route = useRoute();
@@ -30,7 +25,6 @@ const editing = ref<Transaction | null>(null);
 
 const kind = ref<Kind>('expense');
 const activeKindIndex = computed(() => KINDS.indexOf(kind.value));
-/** Whole-peso text by default (e.g. "150" -> ₱150.00, "150.25" -> ₱150.25). */
 const amountInput = ref('');
 const categoryId = ref<string | null>(null);
 const accountId = ref<string | null>(null);
@@ -44,8 +38,6 @@ const savedItemId = ref<string | null>(null);
 const saveAsItem = ref(false);
 const activePicker = ref<PickerKind>(null);
 const datePickerOpen = ref(false);
-
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 function centavosFromInput(raw: string): number {
   if (!raw || raw === '.') return 0;
@@ -74,12 +66,13 @@ const amountLabel = computed(() => {
     const whole = Number(parts[0] || '0').toLocaleString('en-PH');
     return `₱${whole}.${parts[1]}`;
   }
-  return peso.format(centavos.value / 100);
+  return formatPesoCurrency(centavos.value);
 });
 
-const regularAccounts = computed(() => store.accounts.filter((a) => !a.archived && !isSavingsAccount(a)));
-const savingsAccounts = computed(() => store.accounts.filter((a) => !a.archived && isSavingsAccount(a)));
 const activeAccounts = computed(() => store.accounts.filter((a) => !a.archived));
+const regularAccounts = computed(() => activeAccounts.value.filter((a) => !isSavingsAccount(a)));
+const savingsAccounts = computed(() => activeAccounts.value.filter((a) => isSavingsAccount(a)));
+const accountNameMap = computed(() => new Map(store.accounts.map((a) => [a.id, a.name])));
 const accountOptions = computed<SelectOption[]>(() =>
   activeAccounts.value.map((a) => ({
     value: a.id,
@@ -102,7 +95,7 @@ const pickerModelValue = computed(() => {
 
 function accountLabel(id: string | null): string {
   if (!id) return 'Select account';
-  return store.accounts.find((a) => a.id === id)?.name ?? 'Select account';
+  return accountNameMap.value.get(id) ?? 'Select account';
 }
 
 function onPickerSelect(id: string): void {
@@ -274,11 +267,11 @@ async function remove(): Promise<void> {
 }
 
 onMounted(async () => {
-  if (!store.loaded) await store.load();
-  applyDefaults();
+  await store.ensureLoaded();
   const editId = typeof route.query.txn === 'string' ? route.query.txn : null;
   const txn = editId ? store.transactions.find((t) => t.id === editId) : undefined;
   if (!txn) {
+    applyDefaults();
     date.value = store.today;
     return;
   }
@@ -291,11 +284,8 @@ onMounted(async () => {
   date.value = txn.date;
   note.value = txn.note ?? '';
 });
-</script>
-
-<template>
+</script><template>
   <main class="sheet">
-    <!-- Top bar: Close + Segmented Kind Tabs -->
     <header class="top-bar">
       <button class="close" type="button" aria-label="Close" @click="router.push('/')">✕</button>
       <div class="kinds" role="tablist">
@@ -313,7 +303,6 @@ onMounted(async () => {
       </div>
     </header>
 
-    <!-- Division 1: Hero Amount Card -->
     <section :class="['amount-display', 'ui-card', { empty: centavos === 0 }]">
       <div class="amount-row">
         <span class="amount">{{ amountLabel }}</span><span class="cursor" aria-hidden="true">|</span>
@@ -322,7 +311,6 @@ onMounted(async () => {
     </section>
 
     <div class="sheet-scroll">
-      <!-- Division 2: Category Grid (or Transfer Route when Saving) -->
       <section v-if="kind !== 'saving'" class="ui-group">
         <div class="ui-group-head">
           <h2 class="ui-group-title">Category</h2>
@@ -385,7 +373,6 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- Division 3: Details Group (Account, Date, Note & Quick-Fill) -->
       <section class="ui-group">
         <div class="ui-group-head">
           <h2 class="ui-group-title">Details</h2>
@@ -439,7 +426,7 @@ onMounted(async () => {
                     used <span class="mono">{{ item.use_count }}×</span>
                   </span>
                 </span>
-                <span :class="['s-price', 'amount', { lead: i === 0 }]">{{ peso.format(suggestedPrice(item) / 100) }}</span>
+                <span :class="['s-price', 'amount', { lead: i === 0 }]">{{ formatPesoCurrency(suggestedPrice(item)) }}</span>
               </button>
             </li>
           </ul>
@@ -452,7 +439,6 @@ onMounted(async () => {
       </section>
     </div>
 
-    <!-- Division 4: Whole-Peso Keypad & Primary CTA -->
     <div class="sheet-dock">
       <div class="keypad">
         <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="key" @click="tapKey(d)">{{ d }}</button>

@@ -5,7 +5,6 @@ import CategoryIcon from '../components/CategoryIcon.vue';
 import PinSheet from '../components/PinSheet.vue';
 import { useLockStore } from '../stores/lock';
 import { encryptionSupported } from '../db/drivers/capacitorDriver';
-import { formatCooldown } from '../domain/lock';
 
 type SheetMode = 'set' | 'verify' | 'change';
 
@@ -19,11 +18,7 @@ const sheetTitle = computed(() => {
   return 'Turn off the lock';
 });
 
-const sheetError = computed(() =>
-  lock.throttled
-    ? `Too many attempts · try again in ${formatCooldown(lock.cooldownLeftMs)}`
-    : lock.error,
-);
+const sheetError = computed(() => lock.displayError);
 
 const biometricNote = computed(() => {
   if (!encryptionSupported()) return 'Biometrics require the Android build';

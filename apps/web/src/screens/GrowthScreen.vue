@@ -4,28 +4,11 @@ import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
 import { useReveal } from '../composables/useReveal';
 import SweepSheet from '../components/SweepSheet.vue';
+import { formatMonthLong as monthName } from '../utils/dateFormat';
+import { formatMilestone as milestoneLabel, formatPesoCompact as pesoWhole } from '../utils/money';
 import type { MilestoneRow } from '../domain/gamification';
 
 const store = useLedgerStore();
-
-function pesoWhole(centavos: number): string {
-  const abs = Math.abs(centavos);
-  const opts =
-    abs % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `${centavos < 0 ? '−' : ''}₱${(abs / 100).toLocaleString('en-PH', opts)}`;
-}
-
-function milestoneLabel(amount: number): string {
-  const pesos = amount / 100;
-  return pesos >= 1000 ? `₱${pesos / 1000}k` : `₱${pesos}`;
-}
-
-function monthName(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
-}
 
 const streakLabel = computed(() => {
   const n = store.savingStreak.weeks;
@@ -69,19 +52,14 @@ async function onSweep(sourceId: string, destinationId: string): Promise<void> {
   }
 }
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
-</script>
-
-<template>
+onMounted(() => store.ensureLoaded());
+</script><template>
   <main class="screen">
     <header class="screen-head">
       <BackButton to="/savings" label="Back to Savings" />
       <h1 class="title">Growth</h1>
     </header>
 
-    <!-- Division 1: Weekly Streak & Monthly Rate -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Consistency</h2>
@@ -120,7 +98,6 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- Division 2: Under-Budget Sweep Offer -->
     <section v-if="store.underBudgetSweep" class="sweep-card">
       <div class="sweep-text">
         <strong>
@@ -132,7 +109,6 @@ onMounted(async () => {
       <button type="button" class="sweep-btn" @click="sweeping = true">Sweep it</button>
     </section>
 
-    <!-- Division 3: Milestones -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Milestones</h2>

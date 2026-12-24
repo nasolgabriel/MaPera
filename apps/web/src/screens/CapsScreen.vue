@@ -4,6 +4,8 @@ import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
 import BudgetBar from '../components/BudgetBar.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
+import { formatMonthLong } from '../utils/dateFormat';
+import { formatPesoFloored as pesoWhole } from '../utils/money';
 import {
   applyMoneyInputEvent,
   formatCentavosForInput,
@@ -17,10 +19,7 @@ const saving = ref(false);
 const validationError = ref<string | null>(null);
 const drafts = ref(new Map<string, string>());
 
-const monthLabel = computed(() => {
-  const [y, m] = store.month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
-});
+const monthLabel = computed(() => formatMonthLong(store.month));
 
 const expenseCategories = computed(() => store.categories.filter((c) => c.kind === 'expense'));
 
@@ -33,11 +32,6 @@ const rows = computed(() =>
 const uncategorizedSpent = computed(
   () => store.spendSlices.find((s) => s.category_id === null)?.amount ?? 0,
 );
-
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  return `${sign}₱ ${Math.floor(Math.abs(centavos) / 100).toLocaleString('en-PH')}`;
-}
 
 function startEditing(): void {
   validationError.value = null;
@@ -82,19 +76,14 @@ function setDraft(id: string, e: Event): void {
   drafts.value.set(id, applyMoneyInputEvent(e, prev, { allowNegative: false }));
 }
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
-</script>
-
-<template>
+onMounted(() => store.ensureLoaded());
+</script><template>
   <main class="screen">
     <header class="screen-head">
       <BackButton to="/" label="Back to Budget" />
       <h1 class="title">Budgets · {{ monthLabel }}</h1>
     </header>
 
-    <!-- Division 1: Daily Allowance Hero -->
     <section v-if="store.capTotal > 0 && store.safeSpendToday !== null" class="safe-card">
       <div class="safe-copy">
         <span class="safe-label">Safe to spend today</span>
@@ -104,7 +93,6 @@ onMounted(async () => {
     </section>
     <p v-else-if="store.capTotal === 0" class="safe-hint">Set caps below to see your daily safe spend</p>
 
-    <!-- Division 2: Category Limits -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">{{ editing ? 'Set monthly limits' : 'Category caps' }}</h2>

@@ -12,9 +12,18 @@ import DuesSheet from '../components/DuesSheet.vue';
 import MonthBanner from '../components/MonthBanner.vue';
 import SpendGraph from '../components/SpendGraph.vue';
 import { hasFailingCheck } from '../domain/credit';
+import { monthOf, shiftMonth as shiftYearMonth } from '../domain/dates';
 import { essenceVars } from '../theme/essence';
+import { ACCOUNT_TYPE_SHORT } from '../utils/accountDisplay';
+import { formatMonthLongYear, formatShortDate } from '../utils/dateFormat';
+import {
+  formatPesoShort,
+  formatPesoSpaced as pesoWhole,
+  formatPesoTrimmed,
+  formatPesos2Dec,
+} from '../utils/money';
 import type { DonutSlice } from '../components/DonutChart.vue';
-import type { Account, Transaction } from '../db/repositories/types';
+import type { Transaction } from '../db/repositories/types';
 
 const router = useRouter();
 const store = useLedgerStore();
@@ -46,33 +55,32 @@ const uncategorizedColor = computed(() => (theme.resolved === 'dark' ? '#5A6885'
 const unspentColor = computed(() => (theme.resolved === 'dark' ? '#23314D' : '#E1E7F0'));
 const UNCAT_KEY = '__uncategorized__';
 
-const TYPE_SHORT: Record<Account['type'], string> = {
-  cash: 'Cash',
-  ewallet: 'E-wallet',
-  bank: 'Bank',
-  investment: 'Invest',
-  credit_card: 'Card',
-};
-
 const categoryName = computed(() => new Map(store.categories.map((c) => [c.id, c.name])));
 const categoryIcon = computed(() => new Map(store.categories.map((c) => [c.id, c.icon])));
 const accountName = computed(() => new Map(store.accounts.map((a) => [a.id, a.name])));
 const activeAccounts = computed(() => store.accounts.filter((a) => !a.archived));
 
-function cardAlert(accountId: string): boolean {
-  const health = store.cardHealthByAccount.get(accountId);
-  return health !== undefined && hasFailingCheck(health);
-}
+const accountChips = computed(() =>
+  activeAccounts.value.map((a) => {
+    const health = store.cardHealthByAccount.get(a.id);
+    const alert = health !== undefined && hasFailingCheck(health);
+    const balance = store.accountBalances.get(a.id) ?? 0;
+    return {
+      account: a,
+      isCard: a.type === 'credit_card',
+      alert,
+      style: essenceVars(a.essence_color),
+      typeLabel: alert ? 'Check card' : ACCOUNT_TYPE_SHORT[a.type],
+      balanceText: formatPesoTrimmed(balance),
+      negative: balance < 0,
+    };
+  }),
+);
 
-const monthLabel = computed(() => {
-  const [y, m] = store.month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
-});
+const monthLabel = computed(() => formatMonthLongYear(store.month));
 
 function shiftMonth(delta: number): void {
-  const [y, m] = store.month.split('-').map(Number);
-  const d = new Date(y!, m! - 1 + delta, 1);
-  const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  const next = shiftYearMonth(store.month, delta);
   filter.value = null;
   bannerOpen.value = false;
   void store.setMonth(next);
@@ -108,42 +116,13 @@ const legend = computed(() =>
     key: s.category_id ?? UNCAT_KEY,
     id: s.category_id,
     name: sliceName(s.category_id),
-    amount: pesoCompact(s.amount),
+    amount: formatPesoShort(s.amount),
     color: sliceColor(s.category_id, i),
   })),
 );
 
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos);
-  const opts =
-    abs % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
-}
-
-function pesoCompact(centavos: number): string {
-  const pesos = Math.abs(centavos) / 100;
-  if (pesos >= 1000) {
-    const k = pesos / 1000;
-    return `₱${k.toFixed(k % 1 === 0 ? 0 : 1)}k`;
-  }
-  return `₱${Math.round(pesos)}`;
-}
-
-function accountBalanceText(accountId: string): string {
-  const c = store.accountBalances.get(accountId) ?? 0;
-  const sign = c < 0 ? '−' : '';
-  const abs = Math.abs(c) / 100;
-  return `${sign}₱${abs.toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-}
-
 function rowAmount(t: Transaction): string {
-  const n = (t.amount / 100).toLocaleString('en-PH', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  const n = formatPesos2Dec(t.amount);
   if (t.kind === 'expense') return `−₱${n}`;
   if (t.kind === 'income') return `+₱${n}`;
   return `₱${n}`;
@@ -172,12 +151,6 @@ function rowIcon(t: Transaction): string {
   return t.kind === 'income' ? 'briefcase' : 'receipt';
 }
 
-function shortDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-}
-
-// ── Dues sheet ──
 const duesOpen = ref(false);
 const loggingDueId = ref<string | null>(null);
 const duesPaidCount = computed(() => store.duesRows.filter((r) => r.paid).length);
@@ -192,7 +165,6 @@ async function onLogDue(id: string): Promise<void> {
   }
 }
 
-// ── Month calendar banner ──
 const bannerOpen = ref(false);
 const selectedDay = ref<string | null>(null);
 
@@ -225,7 +197,6 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.key === 'Escape') bannerOpen.value = false;
 }
 
-// ── Filter ──
 type Filter = { kind: 'category'; id: string | null } | { kind: 'day'; date: string };
 const filter = ref<Filter | null>(null);
 
@@ -243,7 +214,7 @@ function onSliceSelect(key: string): void {
 const filterLabel = computed(() => {
   const f = filter.value;
   if (f === null) return null;
-  if (f.kind === 'day') return shortDate(f.date);
+  if (f.kind === 'day') return formatShortDate(f.date);
   return f.id === null ? 'Uncategorized' : categoryName.value.get(f.id) ?? '?';
 });
 
@@ -252,11 +223,22 @@ const visibleTxns = computed<Transaction[]>(() => {
   if (f === null) return store.monthRecent;
   if (f.kind === 'day') return store.transactions.filter((t) => t.date === f.date);
   return store.transactions.filter(
-    (t) => t.kind === 'expense' && t.category_id === f.id && t.date.slice(0, 7) === store.month,
+    (t) => t.kind === 'expense' && t.category_id === f.id && monthOf(t.date) === store.month,
   );
 });
 
-// ── Swipe-to-delete ──
+const txnRows = computed(() =>
+  visibleTxns.value.map((t) => ({
+    id: t.id,
+    kind: t.kind,
+    title: rowTitle(t),
+    subline: rowSubline(t),
+    icon: rowIcon(t),
+    amount: rowAmount(t),
+    date: formatShortDate(t.date),
+  })),
+);
+
 const REVEAL = 88;
 const openId = ref<string | null>(null);
 const dragId = ref<string | null>(null);
@@ -270,9 +252,27 @@ const undoTxn = ref<Transaction | null>(null);
 let undoTimer: number | undefined;
 let unregisterBannerDismiss: (() => void) | null = null;
 
+let bannerListenersBound = false;
+
+function bindBannerListeners(): void {
+  if (bannerListenersBound) return;
+  bannerListenersBound = true;
+  document.addEventListener('pointerdown', onDocumentPointerDown);
+  document.addEventListener('keydown', onKeydown);
+}
+
+function unbindBannerListeners(): void {
+  if (!bannerListenersBound) return;
+  bannerListenersBound = false;
+  document.removeEventListener('pointerdown', onDocumentPointerDown);
+  document.removeEventListener('keydown', onKeydown);
+}
+
 watch(bannerOpen, (open) => {
   unregisterBannerDismiss?.();
   unregisterBannerDismiss = open ? registerDismiss(() => { bannerOpen.value = false; }) : null;
+  if (open) bindBannerListeners();
+  else unbindBannerListeners();
 });
 
 function rowOffset(id: string): number {
@@ -359,23 +359,15 @@ async function undoRemove(): Promise<void> {
   await store.restoreTransaction(txn);
 }
 
-onMounted(async () => {
-  document.addEventListener('pointerdown', onDocumentPointerDown);
-  document.addEventListener('keydown', onKeydown);
-  if (!store.loaded) await store.load();
-});
+onMounted(() => store.ensureLoaded());
 
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onDocumentPointerDown);
-  document.removeEventListener('keydown', onKeydown);
+  unbindBannerListeners();
   unregisterBannerDismiss?.();
   if (undoTimer !== undefined) window.clearTimeout(undoTimer);
 });
-</script>
-
-<template>
+</script><template>
   <main class="screen">
-    <!-- Sticky Header: Month Switcher + Explicit Caps Action -->
     <header class="top">
       <div class="month-nav" data-tour-id="month">
         <button class="month-arrow" type="button" aria-label="Previous month" @click="shiftMonth(-1)">‹</button>
@@ -403,7 +395,6 @@ onBeforeUnmount(() => {
           :selected-date="selectedDay"
           @select="onDaySelect"
           @whole-month="onWholeMonth"
-          @dismiss="bannerOpen = false"
         />
       </Transition>
 
@@ -413,7 +404,6 @@ onBeforeUnmount(() => {
       </button>
     </header>
 
-    <!-- Optional Guided Tour Offer Card (post-onboarding, pending tour) -->
     <section v-if="showTourOffer" class="ui-card tour-offer" aria-label="Quick app guide">
       <div class="tour-offer-copy">
         <span class="tour-offer-title">Take a 1-minute tour?</span>
@@ -425,7 +415,6 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- Group 1: Monthly Budget Overview Card -->
     <section class="ui-card hero-card" data-tour-id="donut">
       <div class="hero-split">
         <DonutChart :slices="donutSlices" :size="122" :track-color="unspentColor" @select="onSliceSelect">
@@ -478,7 +467,6 @@ onBeforeUnmount(() => {
       </div>
     </section>
 
-    <!-- Group 2: Accounts & Monthly Commitments -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Your accounts ({{ activeAccounts.length }})</h2>
@@ -490,26 +478,26 @@ onBeforeUnmount(() => {
 
       <div class="chips-scroll" data-tour-id="wallets">
         <component
-          :is="a.type === 'credit_card' ? 'button' : 'div'"
-          v-for="a in activeAccounts"
-          :key="a.id"
+          :is="chip.isCard ? 'button' : 'div'"
+          v-for="chip in accountChips"
+          :key="chip.account.id"
           class="acct-chip essence"
-          :class="{ card: a.type === 'credit_card', alert: cardAlert(a.id) }"
-          :style="essenceVars(a.essence_color)"
-          :aria-label="a.type === 'credit_card' ? `${a.name} card health` : undefined"
-          @click="a.type === 'credit_card' ? router.push('/card') : undefined"
+          :class="{ card: chip.isCard, alert: chip.alert }"
+          :style="chip.style"
+          :aria-label="chip.isCard ? `${chip.account.name} card health` : undefined"
+          @click="chip.isCard ? router.push('/card') : undefined"
         >
           <div class="acct-chip-top">
             <i class="acct-dot" aria-hidden="true"></i>
-            <span class="acct-type">{{ cardAlert(a.id) ? 'Check card' : TYPE_SHORT[a.type] }}</span>
+            <span class="acct-type">{{ chip.typeLabel }}</span>
           </div>
           <div class="acct-chip-bottom">
-            <div class="acct-name">{{ a.name }}</div>
+            <div class="acct-name">{{ chip.account.name }}</div>
             <div
               class="acct-balance mono"
-              :class="{ negative: (store.accountBalances.get(a.id) ?? 0) < 0 }"
+              :class="{ negative: chip.negative }"
             >
-              {{ accountBalanceText(a.id) }}
+              {{ chip.balanceText }}
             </div>
           </div>
         </component>
@@ -524,7 +512,6 @@ onBeforeUnmount(() => {
       />
     </section>
 
-    <!-- Group 3: Recent Activity -->
     <section class="ui-group">
       <div class="ui-group-head">
         <template v-if="filter === null">
@@ -542,8 +529,8 @@ onBeforeUnmount(() => {
 
       <div class="ui-card-flush">
         <ul class="txns ui-divider-list">
-          <li v-for="t in visibleTxns" :key="t.id" class="txn">
-            <button type="button" class="txn-delete" :aria-label="`Delete ${rowTitle(t)}`" @click="remove(t.id)">
+          <li v-for="t in txnRows" :key="t.id" class="txn">
+            <button type="button" class="txn-delete" :aria-label="`Delete ${t.title}`" @click="remove(t.id)">
               Delete
             </button>
             <div
@@ -559,27 +546,26 @@ onBeforeUnmount(() => {
             >
               <span class="txn-main">
                 <span class="txn-badge" :class="{ transfer: t.kind === 'transfer', income: t.kind === 'income' }">
-                  <CategoryIcon :name="rowIcon(t)" :size="18" :stroke-width="1.9" />
+                  <CategoryIcon :name="t.icon" :size="18" :stroke-width="1.9" />
                 </span>
                 <span class="txn-copy">
-                  <span class="txn-title">{{ rowTitle(t) }}</span>
-                  <span class="txn-sub">{{ rowSubline(t) }}</span>
+                  <span class="txn-title">{{ t.title }}</span>
+                  <span class="txn-sub">{{ t.subline }}</span>
                 </span>
               </span>
               <span class="txn-meta">
-                <span :class="['txn-amount', 'mono', t.kind]">{{ rowAmount(t) }}</span>
-                <span class="txn-date mono">{{ shortDate(t.date) }}</span>
+                <span :class="['txn-amount', 'mono', t.kind]">{{ t.amount }}</span>
+                <span class="txn-date mono">{{ t.date }}</span>
               </span>
             </div>
           </li>
-          <li v-if="visibleTxns.length === 0" class="empty">
+          <li v-if="txnRows.length === 0" class="empty">
             {{ filter === null ? 'No transactions yet. Tap + Log below to add one.' : 'Nothing recorded for this filter.' }}
           </li>
         </ul>
       </div>
     </section>
 
-    <!-- Group 4: Weekly Spending Pace -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Weekly pace</h2>
@@ -590,7 +576,6 @@ onBeforeUnmount(() => {
         :change-pct="store.weekChange"
         :day-cap="store.dayCap"
         :today-date="store.today"
-        :expanded="true"
       />
     </section>
 
@@ -743,7 +728,6 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border);
 }
 
-/* Hero Card */
 .hero-card {
   display: flex;
   flex-direction: column;
@@ -868,7 +852,6 @@ onBeforeUnmount(() => {
   opacity: 0.8;
 }
 
-/* Accounts Strip */
 .chips-scroll {
   display: flex;
   gap: 10px;
@@ -958,7 +941,6 @@ onBeforeUnmount(() => {
   color: var(--color-danger);
 }
 
-/* Activity List */
 .txn {
   position: relative;
   overflow: hidden;

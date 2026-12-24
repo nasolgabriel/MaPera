@@ -386,7 +386,6 @@ onBeforeUnmount(() => {
   line-height: 1.4;
 }
 
-/* Always crisp white behind QR codes so scanners work reliably in dark mode */
 .qr-frame {
   width: 100%;
   max-width: 248px;

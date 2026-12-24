@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BackButton from '../components/BackButton.vue';
 import { decryptBackupJson, encryptBackupJson, isEncryptedBackup } from '../backup/backupCrypto';
-import { exportTextFile, readTextFile } from '../backup/fileTransfer';
+import { exportTextFile, exportTransactionsCsvFile, readTextFile } from '../backup/fileTransfer';
 import { parseBackupPayload, type BackupPayload, type BackupSummary } from '../domain/backup';
 import { useLedgerStore } from '../stores/ledger';
 import { useOnboardingStore } from '../stores/onboarding';
@@ -76,12 +76,8 @@ async function runCsvExport(): Promise<void> {
   exportBusy.value = true;
   try {
     const csv = await store.exportTransactionsCsv();
-    const filename = `mapera-transactions-${dateStamp()}.csv`;
-    const outcome = await exportTextFile(filename, csv, 'text/csv;charset=utf-8');
-    exportNotice.value =
-      outcome === 'shared'
-        ? `Ready to save ${filename}.`
-        : `Downloaded ${filename}.`;
+    const { notice } = await exportTransactionsCsvFile(csv, dateStamp());
+    exportNotice.value = notice;
   } catch {
     exportError.value = 'Could not export CSV.';
   } finally {

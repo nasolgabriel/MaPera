@@ -8,6 +8,7 @@ import CategoryIcon from '../components/CategoryIcon.vue';
 import LineChart from '../components/LineChart.vue';
 import MonthBars from '../components/MonthBars.vue';
 import StatCard from '../components/StatCard.vue';
+import { formatPesoRounded } from '../utils/money';
 
 const store = useLedgerStore();
 const router = useRouter();
@@ -28,11 +29,6 @@ function selectTab(id: Tab): void {
   tab.value = id;
 }
 
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  return `${sign}₱ ${Math.round(Math.abs(centavos) / 100).toLocaleString('en-PH')}`;
-}
-
 const rateCard = computed(() => {
   const r = store.savingsRateInfo;
   if (r === null) return { value: '—', sub: 'No income this month' };
@@ -51,7 +47,7 @@ const vsBudgetCard = computed(() => {
   };
 });
 
-const totalSavedText = computed(() => pesoWhole(store.totalSavedAmount));
+const totalSavedText = computed(() => formatPesoRounded(store.totalSavedAmount));
 
 const cardLink = computed(() => {
   const cards = store.creditCardsView;
@@ -72,16 +68,11 @@ const cardLink = computed(() => {
   };
 });
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
-</script>
-
-<template>
+onMounted(() => store.ensureLoaded());
+</script><template>
   <main class="screen">
     <h1 class="title">Statistics</h1>
 
-    <!-- Segmented Tabs -->
     <div class="tabs" role="tablist" aria-label="Statistics view">
       <span class="tab-indicator" :style="{ '--i': activeIndex }" aria-hidden="true"></span>
       <button
@@ -100,7 +91,6 @@ onMounted(async () => {
 
     <Transition :name="dir" mode="out-in">
       <div class="panel" :key="tab">
-        <!-- SAVINGS TAB -->
         <template v-if="tab === 'savings'">
           <section class="ui-group">
             <div class="ui-group-head">
@@ -164,7 +154,6 @@ onMounted(async () => {
           </section>
         </template>
 
-        <!-- BUDGET TAB -->
         <template v-else-if="tab === 'budget'">
           <section class="ui-group">
             <div class="ui-group-head">
@@ -215,7 +204,6 @@ onMounted(async () => {
           </section>
         </template>
 
-        <!-- NET TAB -->
         <template v-else>
           <section class="ui-group">
             <div class="ui-group-head">

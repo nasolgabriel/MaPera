@@ -6,6 +6,7 @@ import CategoryIcon from '../components/CategoryIcon.vue';
 import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
 import { isSavingsAccount } from '../domain/stats';
 import { applyDiscount, findRule, ratePercent } from '../domain/discounts';
+import { formatPesoCurrency, formatPesoSpaced as pesoExactOrWhole } from '../utils/money';
 import { applyMoneyInputEvent, parseMoneyToCentavos } from '../utils/moneyInput';
 import type { DiscountRole, FareMode } from '../domain/discounts';
 
@@ -74,16 +75,15 @@ const categoryLabel = computed(() => {
 
 const rule = computed(() => findRule(store.discountRules, role.value, mode.value));
 
-const baseError = computed(() => {
-  if (baseText.value.trim() === '') return null;
-  return parseMoneyToCentavos(baseText.value, { allowNegative: false }) !== null
-    ? null
-    : 'Enter a valid fare amount.';
-});
+const parsedBase = computed(() => parseMoneyToCentavos(baseText.value, { allowNegative: false }));
 
-const baseCentavos = computed(
-  () => parseMoneyToCentavos(baseText.value, { allowNegative: false }) ?? 0,
+const baseError = computed(() =>
+  baseText.value.trim() !== '' && parsedBase.value === null
+    ? 'Enter a valid fare amount.'
+    : null,
 );
+
+const baseCentavos = computed(() => parsedBase.value ?? 0);
 
 function onBaseInput(e: Event): void {
   baseText.value = applyMoneyInputEvent(e, baseText.value, { allowNegative: false });
@@ -98,18 +98,6 @@ const ruleLine = computed(() =>
 );
 
 const canLog = computed(() => result.value !== null && accountId.value !== null && !logging.value);
-
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
-
-function pesoExactOrWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos);
-  const opts =
-    abs % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
-}
 
 function pickRole(next: DiscountRole): void {
   role.value = next;
@@ -141,21 +129,18 @@ async function logIt(): Promise<void> {
 }
 
 onMounted(async () => {
-  if (!store.loaded) await store.load();
+  await store.ensureLoaded();
   accountId.value = payAccounts.value[0]?.id ?? null;
   categoryId.value =
     expenseCategories.value.find((c) => /transport|fare|commute/i.test(c.name))?.id ?? null;
 });
-</script>
-
-<template>
+</script><template>
   <main class="screen">
     <header class="screen-head">
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">Fare discounts</h1>
     </header>
 
-    <!-- Division 1: Passenger & Transit Type -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Passenger &amp; Transit</h2>
@@ -190,7 +175,6 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- Division 2: Regular Fare & Discounted Output -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Fare Calculator</h2>
@@ -213,14 +197,13 @@ onMounted(async () => {
 
         <div v-if="result" class="result">
           <span class="rule-line">{{ ruleLine }}</span>
-          <span class="discounted amount">{{ peso.format(result.discounted / 100) }}</span>
-          <span class="kept">You keep <strong class="mono">{{ peso.format(result.kept / 100) }}</strong></span>
+          <span class="discounted amount">{{ formatPesoCurrency(result.discounted) }}</span>
+          <span class="kept">You keep <strong class="mono">{{ formatPesoCurrency(result.kept) }}</strong></span>
         </div>
         <p v-else class="hint">Enter the regular fare above to calculate the 20% discounted price.</p>
       </div>
     </section>
 
-    <!-- Division 3: Log Details -->
     <section class="ui-group">
       <div class="ui-group-head">
         <h2 class="ui-group-title">Log Details</h2>

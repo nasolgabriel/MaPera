@@ -4,6 +4,7 @@ import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import { suggestedPrice } from '../domain/savedItems';
+import { formatPesoSpaced } from '../utils/money';
 import SavedItemSheet from '../components/SavedItemSheet.vue';
 import type { SavedItem } from '../db/repositories/types';
 
@@ -14,23 +15,19 @@ const saving = ref(false);
 
 const categoryMap = computed(() => new Map(store.categories.map((c) => [c.id, c])));
 
-function categoryLabel(item: SavedItem): string {
-  if (item.category_id === null) return 'Uncategorized';
-  return categoryMap.value.get(item.category_id)?.name ?? 'Uncategorized';
-}
-
-function categoryIcon(item: SavedItem): string {
-  if (item.category_id === null) return 'bookmark';
-  return categoryMap.value.get(item.category_id)?.icon ?? 'bookmark';
-}
-
-function peso(centavos: number): string {
-  const pesos = centavos / 100;
-  return `₱ ${pesos.toLocaleString('en-PH', {
-    minimumFractionDigits: pesos % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
+const itemRows = computed(() =>
+  store.savedItems.map((item) => {
+    const cat = item.category_id === null ? null : categoryMap.value.get(item.category_id) ?? null;
+    const showUsual = item.last_price !== null && item.last_price !== item.usual_price;
+    return {
+      item,
+      icon: cat?.icon ?? 'bookmark',
+      categoryLabel: cat?.name ?? 'Uncategorized',
+      priceLabel: formatPesoSpaced(suggestedPrice(item)),
+      usualLabel: showUsual ? formatPesoSpaced(item.usual_price) : null,
+    };
+  }),
+);
 
 async function onSave(item: SavedItem): Promise<void> {
   if (saving.value) return;
@@ -54,9 +51,7 @@ async function onRemove(id: string): Promise<void> {
   }
 }
 
-onMounted(async () => {
-  if (!store.loaded) await store.load();
-});
+onMounted(() => store.ensureLoaded());
 </script>
 
 <template>
@@ -76,24 +71,24 @@ onMounted(async () => {
         <h2 class="ui-group-title">Library ({{ store.savedItems.length }})</h2>
       </div>
 
-      <div v-if="store.savedItems.length > 0" class="ui-card-flush">
+      <div v-if="itemRows.length > 0" class="ui-card-flush">
         <ul class="items ui-divider-list">
-          <li v-for="item in store.savedItems" :key="item.id">
-            <button type="button" class="item" @click="editing = item">
+          <li v-for="row in itemRows" :key="row.item.id">
+            <button type="button" class="item" @click="editing = row.item">
               <span class="lead">
-                <span class="ui-icon-circle"><CategoryIcon :name="categoryIcon(item)" :size="18" /></span>
+                <span class="ui-icon-circle"><CategoryIcon :name="row.icon" :size="18" /></span>
                 <span class="left">
-                  <span class="name">{{ item.name }}</span>
+                  <span class="name">{{ row.item.name }}</span>
                   <span class="meta">
-                    <template v-if="item.description">{{ item.description }} · </template>
-                    {{ categoryLabel(item) }} · used <span class="mono">{{ item.use_count }}×</span>
+                    <template v-if="row.item.description">{{ row.item.description }} · </template>
+                    {{ row.categoryLabel }} · used <span class="mono">{{ row.item.use_count }}×</span>
                   </span>
                 </span>
               </span>
               <span class="right">
-                <span class="price amount">{{ peso(suggestedPrice(item)) }}</span>
-                <span v-if="item.last_price !== null && item.last_price !== item.usual_price" class="usual mono">
-                  usually {{ peso(item.usual_price) }}
+                <span class="price amount">{{ row.priceLabel }}</span>
+                <span v-if="row.usualLabel" class="usual mono">
+                  usually {{ row.usualLabel }}
                 </span>
               </span>
             </button>
