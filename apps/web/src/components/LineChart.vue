@@ -1,20 +1,16 @@
 <script setup lang="ts">
-// §6.4 trend line — total-saved-over-time (saffron) vs a dashed comparison line.
-// Presentation only: the series, comparison and headline % arrive as props (all money
-// math is done in domain/statistics + the store, per §4). The live partial month is
-// drawn as a dashed segment with a hollow dot and is excluded from the headline change.
 import { computed } from 'vue';
 import { useChartScrub } from '../composables/useChartScrub';
 import { useReveal } from '../composables/useReveal';
+import { formatMonthShort, formatMonthShortYear } from '../utils/dateFormat';
+import { formatMomChange, formatPesoRounded } from '../utils/money';
 import ChartTooltip from './ChartTooltip.vue';
 import type { SeriesPoint } from '../domain/statistics';
 
 const props = defineProps<{
   points: SeriesPoint[];
-  /** Same length as points; null where no comparison sample exists. */
   comparison: Array<number | null>;
   label: string;
-  /** mom_change of the last two COMPLETED months; null = not enough data → "—". */
   changePct: number | null;
 }>();
 
@@ -36,22 +32,24 @@ const scale = computed(() => {
   return { x, y };
 });
 
-interface Dot { x: number; y: number; partial: boolean; }
+interface Dot { month: string; x: number; y: number; partial: boolean; }
 const dots = computed<Dot[]>(() =>
-  props.points.map((p, i) => ({ x: scale.value.x(i), y: scale.value.y(p.value), partial: p.partial })),
+  props.points.map((p, i) => ({
+    month: p.month,
+    x: scale.value.x(i),
+    y: scale.value.y(p.value),
+    partial: p.partial,
+  })),
 );
 
-/** Solid line over the completed points only. */
-const solidPath = computed(() => line(dots.value.filter((d) => !d.partial)));
-/** Dashed tail from the last completed point into the partial live month, if present. */
+const completedDots = computed(() => dots.value.filter((d) => !d.partial));
+const solidPath = computed(() => line(completedDots.value));
 const partialPath = computed(() => {
   const partial = dots.value.find((d) => d.partial);
   if (!partial) return '';
-  const completed = dots.value.filter((d) => !d.partial);
-  const last = completed[completed.length - 1];
+  const last = completedDots.value[completedDots.value.length - 1];
   return last ? `M ${last.x} ${last.y} L ${partial.x} ${partial.y}` : '';
 });
-/** Comparison line over the indices that have a sample. */
 const comparisonPath = computed(() =>
   line(
     props.comparison
@@ -65,34 +63,16 @@ function line(ds: Array<{ x: number; y: number }>): string {
   return ds.map((d, i) => `${i === 0 ? 'M' : 'L'} ${d.x} ${d.y}`).join(' ');
 }
 
-function monthShort(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'short' });
-}
+const axisLabels = computed(() =>
+  props.points.map((p) => ({ month: p.month, partial: p.partial, label: formatMonthShort(p.month) })),
+);
 
-const changeLabel = computed(() => {
-  if (props.changePct === null) return '—';
-  const rounded = Math.round(props.changePct);
-  if (rounded === 0) return 'flat vs last month';
-  return `${rounded < 0 ? '▼' : '▲'} ${Math.abs(rounded)}% vs last month`;
-});
+const changeLabel = computed(() => formatMomChange(props.changePct));
 
-// ── E3 scrub + tooltip ──
 const scrub = useChartScrub(() => props.points.length);
 
-// Reveal: draw the line in as the panel settles (instant under reduced motion).
 const revealed = useReveal(() => props.points.length > 0);
 
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  return `${sign}₱ ${Math.round(Math.abs(centavos) / 100).toLocaleString('en-PH')}`;
-}
-function monthYear(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' });
-}
-
-/** The selected point in both viewBox coords (marker/dot) and % (tooltip), or null. */
 const selected = computed(() => {
   const i = scrub.selected.value;
   if (i === null) return null;
@@ -102,7 +82,7 @@ const selected = computed(() => {
   return { month: p.month, value: p.value, dx: d.x, dy: d.y, xPct: (d.x / W) * 100, yPct: (d.y / H) * 100 };
 });
 const tooltipText = computed(() =>
-  selected.value ? `${monthYear(selected.value.month)} · ${pesoWhole(selected.value.value)}` : '',
+  selected.value ? `${formatMonthShortYear(selected.value.month)} · ${formatPesoRounded(selected.value.value)}` : '',
 );
 const ariaText = computed(() => tooltipText.value || props.label);
 </script>
@@ -148,8 +128,8 @@ const ariaText = computed(() => tooltipText.value || props.label);
         <path v-if="solidPath" class="main draw" :d="solidPath" />
         <path v-if="partialPath" class="main partial" :d="partialPath" />
         <circle
-          v-for="(d, i) in dots"
-          :key="i"
+          v-for="d in dots"
+          :key="d.month"
           :cx="d.x"
           :cy="d.y"
           :r="d.partial ? 3 : 2.4"
@@ -176,7 +156,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
     </div>
 
     <div class="axis">
-      <span v-for="p in points" :key="p.month" class="mono" :class="{ now: p.partial }">{{ monthShort(p.month) }}</span>
+      <span v-for="a in axisLabels" :key="a.month" class="mono" :class="{ now: a.partial }">{{ a.label }}</span>
     </div>
   </section>
 </template>
@@ -203,7 +183,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
   color: var(--color-textDim);
 }
 .change.up {
-  color: var(--color-accentText); /* saving more is the good direction (§5 money moment) */
+  color: var(--color-accentText);
 }
 .change.down {
   color: var(--color-danger);
@@ -225,14 +205,14 @@ const ariaText = computed(() => tooltipText.value || props.label);
   width: 100%;
   height: 92px;
   overflow: visible;
-  touch-action: none; /* let the scrub own horizontal drag, not the page scroll */
+  touch-action: none;
   cursor: pointer;
   border-radius: 6px;
   outline: none;
   transition: filter var(--dur-press) var(--ease-standard);
 }
 .plot.active {
-  filter: brightness(1.02); /* faint lift while a point is held (§7 press feedback) */
+  filter: brightness(1.02);
 }
 .plot:focus-visible {
   box-shadow: 0 0 0 2px var(--color-primary);
@@ -243,7 +223,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
   stroke-dasharray: 2 2;
   opacity: 0.5;
   vector-effect: non-scaling-stroke;
-  transition: transform var(--dur-move) var(--ease-standard); /* glide to follow the finger */
+  transition: transform var(--dur-move) var(--ease-standard);
 }
 .sel {
   fill: var(--color-surface);

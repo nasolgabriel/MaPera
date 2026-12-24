@@ -39,16 +39,13 @@ const categoryLabel = computed(() => {
   return store.categories.find((c) => c.id === categoryId.value)?.name ?? 'Uncategorized';
 });
 
-const priceError = computed(() => {
-  if (priceText.value.trim() === '') return null;
-  return parseMoneyToCentavos(priceText.value, { allowNegative: false }) !== null
-    ? null
-    : 'Enter a valid price.';
-});
+const parsedPrice = computed(() => parseMoneyToCentavos(priceText.value, { allowNegative: false }));
 
-const priceCentavos = computed(
-  () => parseMoneyToCentavos(priceText.value, { allowNegative: false }) ?? 0,
+const priceError = computed(() =>
+  priceText.value.trim() !== '' && parsedPrice.value === null ? 'Enter a valid price.' : null,
 );
+
+const priceCentavos = computed(() => parsedPrice.value ?? 0);
 
 function onPriceInput(e: Event): void {
   priceText.value = applyMoneyInputEvent(e, priceText.value, { allowNegative: false });

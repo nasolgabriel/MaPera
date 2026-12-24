@@ -1,23 +1,19 @@
 <script setup lang="ts">
-// §6.3 "+ add" on a goal — moves money into the goal's linked savings account.
-// The transfer + saved_amount bump happen in the store (store.addToGoal); this sheet just
-// collects amount + source. Source is a REGULAR account (regular→savings = an S contribution, §7.2).
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import { formatPesoCurrency } from '../utils/money';
 import { applyMoneyInputEvent, parseMoneyToCentavos } from '../utils/moneyInput';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { Goal } from '../db/repositories/types';
 
-const props = defineProps<{ goal: Goal; busy?: boolean }>();
+const props = withDefaults(defineProps<{ goal: Goal; busy?: boolean }>(), { busy: false });
 const emit = defineEmits<{ confirm: [sourceId: string, amount: number]; close: [] }>();
 
 useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
-/** Regular (non-savings) active accounts — money to save comes from these. */
 const sourceAccounts = computed(() =>
   store.accounts.filter((a) => !a.archived && !isSavingsAccount(a)),
 );
@@ -25,7 +21,6 @@ const sourceAccounts = computed(() =>
 const amountText = ref('');
 const sourceId = ref(sourceAccounts.value[0]?.id ?? '');
 const pickingSource = ref(false);
-const isBusy = computed(() => props.busy ?? false);
 
 const sourceOptions = computed<SelectOption[]>(() =>
   sourceAccounts.value.map((a) => ({
@@ -39,22 +34,22 @@ const sourceLabel = computed(
   () => store.accounts.find((a) => a.id === sourceId.value)?.name ?? 'Select account',
 );
 
-const amountError = computed(() => {
-  if (amountText.value.trim() === '') return null;
-  return parseMoneyToCentavos(amountText.value, { allowNegative: false }) !== null
-    ? null
-    : 'Enter a valid peso amount.';
-});
+const parsedAmount = computed(() => parseMoneyToCentavos(amountText.value, { allowNegative: false }));
 
-/** Pesos-as-typed → integer centavos. */
-const amount = computed(() => parseMoneyToCentavos(amountText.value, { allowNegative: false }) ?? 0);
+const amountError = computed(() =>
+  amountText.value.trim() !== '' && parsedAmount.value === null
+    ? 'Enter a valid peso amount.'
+    : null,
+);
+
+const amount = computed(() => parsedAmount.value ?? 0);
 
 function onAmountInput(e: Event): void {
   amountText.value = applyMoneyInputEvent(e, amountText.value, { allowNegative: false });
 }
 
 const canConfirm = computed(
-  () => !isBusy.value && amountError.value === null && amount.value > 0 && sourceId.value !== '',
+  () => !props.busy && amountError.value === null && amount.value > 0 && sourceId.value !== '',
 );
 
 function confirm(): void {
@@ -111,11 +106,11 @@ function confirm(): void {
         </button>
       </div>
 
-      <p v-if="amount > 0" class="preview mono">{{ peso.format(amount / 100) }} → {{ goal.name }}</p>
+      <p v-if="amount > 0" class="preview mono">{{ formatPesoCurrency(amount) }} → {{ goal.name }}</p>
 
       <div class="actions">
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-        <button type="button" class="add" :disabled="!canConfirm" @click="confirm">{{ isBusy ? '…' : 'Add' }}</button>
+        <button type="button" class="add" :disabled="!canConfirm" @click="confirm">{{ busy ? '…' : 'Add' }}</button>
       </div>
     </section>
 
@@ -214,7 +209,7 @@ function confirm(): void {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-accentText); /* saffron money moment */
+  color: var(--color-accentText);
 }
 .actions {
   display: flex;

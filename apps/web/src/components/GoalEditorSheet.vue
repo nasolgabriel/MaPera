@@ -1,6 +1,4 @@
 <script setup lang="ts">
-// §6.3 goal editor — create (goal=null) or edit an existing goal. No wireframe of its own,
-// so it stays minimal + on-brand. Persistence goes through store.saveGoal / store.deleteGoal.
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
@@ -27,7 +25,6 @@ const pickingAccount = ref(false);
 const pickingDeadline = ref(false);
 const isBusy = computed(() => props.busy ?? false);
 
-/** A goal saves into a savings-flagged account (§8.1). */
 const savingsAccounts = computed(() =>
   store.accounts.filter((a) => !a.archived && isSavingsAccount(a)),
 );
@@ -55,17 +52,15 @@ const deadlineLabel = computed(() =>
   deadline.value ? formatDisplayDate(deadline.value, 'Optional') : 'Optional',
 );
 
-const targetError = computed(() => {
-  if (targetText.value.trim() === '') return null;
-  return parseMoneyToCentavos(targetText.value, { allowNegative: false }) !== null
-    ? null
-    : 'Enter a valid target amount.';
-});
+const parsedTarget = computed(() => parseMoneyToCentavos(targetText.value, { allowNegative: false }));
 
-/** Pesos-as-typed → integer centavos (2-decimal). */
-const targetCentavos = computed(
-  () => parseMoneyToCentavos(targetText.value, { allowNegative: false }) ?? 0,
+const targetError = computed(() =>
+  targetText.value.trim() !== '' && parsedTarget.value === null
+    ? 'Enter a valid target amount.'
+    : null,
 );
+
+const targetCentavos = computed(() => parsedTarget.value ?? 0);
 
 function onTargetInput(e: Event): void {
   targetText.value = applyMoneyInputEvent(e, targetText.value, { allowNegative: false });
@@ -102,7 +97,7 @@ function save(): void {
     target_amount: targetCentavos.value,
     deadline: deadline.value.trim() === '' ? null : deadline.value,
     account_id: accountId.value,
-    saved_amount: props.goal?.saved_amount ?? 0, // progress survives an edit
+    saved_amount: props.goal?.saved_amount ?? 0,
   });
 }
 </script>

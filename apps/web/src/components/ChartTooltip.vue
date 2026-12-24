@@ -1,21 +1,14 @@
 <script setup lang="ts">
-// Floating readout anchored at a chart point (E3). Positioned inside the chart's
-// position:relative host from viewBox-derived percentages; clamps horizontally so the
-// bubble never leaves the plot. Presentation only — content comes in via the slot.
 import { computed } from 'vue';
 
 const props = defineProps<{
-  /** Point x as 0..100 % of the plot width. */
   xPct: number;
-  /** Point y as 0..100 % of the plot height (bubble sits above it). */
   yPct: number;
   visible: boolean;
 }>();
 
-// Half the bubble's min-width as a % of a ~300px-wide plot, so it stays fully in view.
 const CLAMP = 16;
 const leftPct = computed(() => Math.min(100 - CLAMP, Math.max(CLAMP, props.xPct)));
-/** Caret tracks the true point even when the bubble is clamped at an edge. */
 const caretPct = computed(() => Math.min(100, Math.max(0, props.xPct - leftPct.value + 50)));
 </script>
 
@@ -38,7 +31,6 @@ const caretPct = computed(() => Math.min(100, Math.max(0, props.xPct - leftPct.v
   pointer-events: none;
   z-index: 2;
   animation: tip-in 120ms ease;
-  /* Slide along as the scrub moves between months (the fade-in masks the first placement). */
   transition:
     left var(--dur-move) var(--ease-standard),
     top var(--dur-move) var(--ease-standard);

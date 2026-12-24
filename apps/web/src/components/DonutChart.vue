@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// Pure presentation: fractions/colors/labels come in as props (money math stays in domain/).
 import { computed } from 'vue';
 import { useReveal } from '../composables/useReveal';
 
@@ -13,7 +12,7 @@ export interface DonutSlice {
 const props = withDefaults(
   defineProps<{
     slices: DonutSlice[];
-    size?: number; // css px
+    size?: number;
     trackColor?: string;
   }>(),
   { size: 180, trackColor: 'var(--color-border)' },
@@ -21,20 +20,18 @@ const props = withDefaults(
 
 const emit = defineEmits<{ select: [key: string] }>();
 
-const revealed = useReveal(() => true);
+const revealed = useReveal();
 
-// Wireframe A1 ring proportions: 150px outer / 104px inner ≈ 0.69.
 const R_OUTER = 50;
 const R_INNER = 34.5;
 
 function point(radius: number, angleDeg: number): { x: number; y: number } {
-  const rad = ((angleDeg - 90) * Math.PI) / 180; // 0° = top, clockwise
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
   return { x: 50 + radius * Math.cos(rad), y: 50 + radius * Math.sin(rad) };
 }
 
-/** Annular sector path from startDeg to endDeg (clockwise). */
 function arcPath(startDeg: number, endDeg: number): string {
-  const sweep = Math.min(endDeg - startDeg, 359.98); // full circle would collapse to nothing
+  const sweep = Math.min(endDeg - startDeg, 359.98);
   const end = startDeg + sweep;
   const large = sweep > 180 ? 1 : 0;
   const o1 = point(R_OUTER, startDeg);

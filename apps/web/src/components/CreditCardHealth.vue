@@ -1,29 +1,23 @@
+<script lang="ts">
+const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
+</script>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import { INCOME_SHARE_LIMIT, UTILIZATION_LIMIT, hasFailingCheck } from '../domain/credit';
 import type { CardHealth } from '../domain/credit';
+import { formatMonthLong } from '../utils/dateFormat';
+import { formatPesoSpaced as pesoWhole } from '../utils/money';
 
 const props = defineProps<{ card: CardHealth; monthLabel: string }>();
-
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos);
-  const opts =
-    abs % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
-}
 
 function pctText(value: number | null): string {
   if (value === null) return '—';
   return `${value.toFixed(Math.abs(value) % 1 === 0 ? 0 : 1)}%`;
 }
 
-const previousMonthLabel = computed(() => {
-  const [y, m] = props.card.previousMonth.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
-});
+const isUnhealthy = computed(() => hasFailingCheck(props.card));
+const previousMonthLabel = computed(() => formatMonthLong(props.card.previousMonth));
 
 const utilScale = computed(() =>
   props.card.utilization === null ? 0 : Math.min(Math.max(props.card.utilization, 0), 100) / 100,
@@ -41,19 +35,14 @@ const pointsText = computed(() => {
 const pointsRateText = computed(() =>
   props.card.pointsRate === null ? null : `1 pt / ${pesoWhole(props.card.pointsRate)}`,
 );
-
-const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
-</script>
-
-<template>
-  <section class="card-health ui-group" :class="{ unhealthy: hasFailingCheck(card) }">
+</script><template>
+  <section class="card-health ui-group" :class="{ unhealthy: isUnhealthy }">
     <div class="ui-group-head">
       <h2 class="card-name">
         {{ card.account.name }} <span class="card-kind">· Credit card</span>
       </h2>
     </div>
 
-    <!-- Division 1: Owed Balance Hero -->
     <div class="hero">
       <div class="hero-owed">
         <span class="hero-label">{{ card.owed < 0 ? 'In credit' : 'Current balance owed' }}</span>
@@ -69,7 +58,6 @@ const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
       <span v-else class="badge bad">NEEDS ATTENTION</span>
     </div>
 
-    <!-- Division 2: Three Health Checks -->
     <div class="ui-card-flush checks-card ui-divider-list">
       <div class="check" :class="card.checks.utilization">
         <div class="check-head">
@@ -109,7 +97,6 @@ const MARK = { ok: '✓', bad: '✕', unknown: '·' } as const;
       </div>
     </div>
 
-    <!-- Division 3: Rewards & Guidance -->
     <div class="points ui-card">
       <span class="points-label">Points earned in {{ monthLabel }}</span>
       <span class="points-value amount">

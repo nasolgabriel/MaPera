@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { registerDismiss } from '../composables/useSheetGuard';
 import { useOnboardingStore } from '../stores/onboarding';
@@ -293,6 +293,22 @@ function onViewportChange(): void {
   if (target) measureElement(target, stop);
 }
 
+let viewportBound = false;
+
+function bindViewportListeners(): void {
+  if (viewportBound) return;
+  viewportBound = true;
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('scroll', onViewportChange, { passive: true });
+}
+
+function unbindViewportListeners(): void {
+  if (!viewportBound) return;
+  viewportBound = false;
+  window.removeEventListener('resize', onViewportChange);
+  window.removeEventListener('scroll', onViewportChange);
+}
+
 watch(
   () => onboarding.tourActive,
   (active, wasActive) => {
@@ -300,8 +316,10 @@ watch(
     unregisterDismiss?.();
     unregisterDismiss = active ? registerDismiss(handleSkip) : null;
     if (active) {
+      bindViewportListeners();
       void syncStopPosition(true);
     } else {
+      unbindViewportListeners();
       cancelScheduledFrames();
       targetReady.value = false;
       if (wasActive) returnHomeIfNeeded();
@@ -330,19 +348,13 @@ watch(
   { flush: 'sync' },
 );
 
-onMounted(() => {
-  window.addEventListener('resize', onViewportChange);
-  window.addEventListener('scroll', onViewportChange, { passive: true });
-});
-
 onBeforeUnmount(() => {
   unmounted = true;
   syncRunId += 1;
   cancelScheduledFrames();
   unregisterDismiss?.();
   unregisterDismiss = null;
-  window.removeEventListener('resize', onViewportChange);
-  window.removeEventListener('scroll', onViewportChange);
+  unbindViewportListeners();
 });
 </script>
 

@@ -1,9 +1,7 @@
 <script setup lang="ts">
-// §7.7 "log current value" — the user periodically enters an investment account's market
-// value; the app does the returns math (domain/investments via the store). This sheet only
-// collects the ₱ figure; store.logInvestmentValue upserts it for the current month.
 import { computed, ref } from 'vue';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import { formatPesoCurrency } from '../utils/money';
 import {
   applyMoneyInputEvent,
   formatCentavosForInput,
@@ -11,36 +9,35 @@ import {
 } from '../utils/moneyInput';
 import type { Account } from '../db/repositories/types';
 
-const props = defineProps<{
-  account: Account;
-  /** Latest logged value (centavos) to prefill, or null when none yet. */
-  current: number | null;
-  busy?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    account: Account;
+    current: number | null;
+    busy?: boolean;
+  }>(),
+  { busy: false },
+);
 const emit = defineEmits<{ confirm: [value: number]; close: [] }>();
 
-useSheetGuard(() => emit('close')); // hides the hub button while this sheet is open
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+useSheetGuard(() => emit('close'));
 
-// Prefill with the last logged value so a re-log is a small tweak, not a re-type.
 const amountText = ref(props.current !== null ? formatCentavosForInput(props.current) : '');
-const isBusy = computed(() => props.busy ?? false);
 
-const amountError = computed(() => {
-  if (amountText.value.trim() === '') return null;
-  return parseMoneyToCentavos(amountText.value, { allowNegative: false }) !== null
-    ? null
-    : 'Enter a valid peso amount.';
-});
+const parsedAmount = computed(() => parseMoneyToCentavos(amountText.value, { allowNegative: false }));
 
-/** Pesos-as-typed → integer centavos. */
-const value = computed(() => parseMoneyToCentavos(amountText.value, { allowNegative: false }) ?? 0);
+const amountError = computed(() =>
+  amountText.value.trim() !== '' && parsedAmount.value === null
+    ? 'Enter a valid peso amount.'
+    : null,
+);
+
+const value = computed(() => parsedAmount.value ?? 0);
 
 function onAmountInput(e: Event): void {
   amountText.value = applyMoneyInputEvent(e, amountText.value, { allowNegative: false });
 }
 
-const canConfirm = computed(() => !isBusy.value && amountError.value === null && value.value > 0);
+const canConfirm = computed(() => !props.busy && amountError.value === null && value.value > 0);
 
 function confirm(): void {
   if (!canConfirm.value) return;
@@ -71,11 +68,11 @@ function confirm(): void {
         <p v-if="amountError" class="error" role="alert">{{ amountError }}</p>
       </label>
 
-      <p v-if="value > 0" class="preview mono">market value {{ peso.format(value / 100) }}</p>
+      <p v-if="value > 0" class="preview mono">market value {{ formatPesoCurrency(value) }}</p>
 
       <div class="actions">
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-        <button type="button" class="save" :disabled="!canConfirm" @click="confirm">{{ isBusy ? '…' : 'Save value' }}</button>
+        <button type="button" class="save" :disabled="!canConfirm" @click="confirm">{{ busy ? '…' : 'Save value' }}</button>
       </div>
     </section>
   </div>
@@ -139,7 +136,7 @@ function confirm(): void {
   margin: 0;
   font-size: var(--text-sm);
   font-weight: 600;
-  color: var(--color-accentText); /* saffron money moment */
+  color: var(--color-accentText);
 }
 .actions {
   display: flex;

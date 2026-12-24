@@ -1,14 +1,14 @@
 import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue';
 import { prefersReducedMotion } from './useChartScrub';
 
-export function useReveal(hasData: () => boolean = () => true): Ref<boolean> {
+export function useReveal(hasData?: () => boolean): Ref<boolean> {
   const revealed = ref(false);
   let armed = false;
   let raf1 = 0;
   let raf2 = 0;
 
   function arm(): void {
-    if (armed || revealed.value || !hasData()) return;
+    if (armed || revealed.value || (hasData && !hasData())) return;
     armed = true;
     if (prefersReducedMotion()) {
       revealed.value = true;
@@ -22,9 +22,11 @@ export function useReveal(hasData: () => boolean = () => true): Ref<boolean> {
   }
 
   onMounted(arm);
-  watch(hasData, (ok) => {
-    if (ok) arm();
-  });
+  if (hasData) {
+    watch(hasData, (ok) => {
+      if (ok) arm();
+    });
+  }
   onUnmounted(() => {
     cancelAnimationFrame(raf1);
     cancelAnimationFrame(raf2);

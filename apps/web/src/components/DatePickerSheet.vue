@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { daysInMonth, leadingBlanks } from '../domain/calendar';
+import { formatMonthDay, monthOf, shiftMonth as shiftYearMonth } from '../domain/dates';
 import { useSheetGuard } from '../composables/useSheetGuard';
-import { localTodayISO } from '../utils/dateFormat';
+import { formatLongDate, formatMonthLongYear, isValidIsoDate, localTodayISO, WEEKDAYS } from '../utils/dateFormat';
 
 const props = withDefaults(
   defineProps<{
-    modelValue: string; // 'YYYY-MM-DD' or ''
+    modelValue: string;
     title: string;
     clearable?: boolean;
     todayIso?: string;
@@ -21,20 +22,11 @@ const emit = defineEmits<{
 
 useSheetGuard(() => emit('close'));
 
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-
 const today = computed(() => props.todayIso ?? localTodayISO());
 
-function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [y, m, day] = value.split('-').map(Number);
-  const d = new Date(y!, m! - 1, day!);
-  return d.getFullYear() === y && d.getMonth() === m! - 1 && d.getDate() === day;
-}
-
 function initialMonth(value: string, fallbackToday: string): string {
-  if (isValidIsoDate(value)) return value.slice(0, 7);
-  return isValidIsoDate(fallbackToday) ? fallbackToday.slice(0, 7) : localTodayISO().slice(0, 7);
+  if (isValidIsoDate(value)) return monthOf(value);
+  return isValidIsoDate(fallbackToday) ? monthOf(fallbackToday) : monthOf(localTodayISO());
 }
 
 const viewMonth = ref(initialMonth(props.modelValue, today.value));
@@ -43,18 +35,12 @@ watch(
   () => props.modelValue,
   (val) => {
     if (isValidIsoDate(val)) {
-      viewMonth.value = val.slice(0, 7);
+      viewMonth.value = monthOf(val);
     }
   },
 );
 
-const monthLabel = computed(() => {
-  const [y, m] = viewMonth.value.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', {
-    month: 'long',
-    year: 'numeric',
-  });
-});
+const monthLabel = computed(() => formatMonthLongYear(viewMonth.value));
 
 const blanks = computed(() => leadingBlanks(viewMonth.value));
 
@@ -62,24 +48,13 @@ const days = computed(() => {
   const total = daysInMonth(viewMonth.value);
   return Array.from({ length: total }, (_, idx) => {
     const day = idx + 1;
-    const date = `${viewMonth.value}-${String(day).padStart(2, '0')}`;
-    return { day, date };
+    const date = formatMonthDay(viewMonth.value, day);
+    return { day, date, ariaLabel: formatLongDate(date) };
   });
 });
 
 function shiftMonth(delta: number): void {
-  const [y, m] = viewMonth.value.split('-').map(Number);
-  const d = new Date(y!, m! - 1 + delta, 1);
-  viewMonth.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function dayAriaLabel(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', {
-    month: 'long',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  viewMonth.value = shiftYearMonth(viewMonth.value, delta);
 }
 
 function pickDate(iso: string): void {
@@ -151,7 +126,7 @@ function clearDate(): void {
           :key="cell.date"
           type="button"
           :class="['day-btn', 'mono', { today: cell.date === today, selected: cell.date === modelValue }]"
-          :aria-label="dayAriaLabel(cell.date)"
+          :aria-label="cell.ariaLabel"
           :aria-pressed="cell.date === modelValue"
           @click="pickDate(cell.date)"
         >

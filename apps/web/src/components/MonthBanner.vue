@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { MonthDayCell } from '../domain/calendar';
+import { formatMonthDayLong, formatShortDate, WEEKDAYS } from '../utils/dateFormat';
+import { formatPesoRaw } from '../utils/money';
 
 const props = withDefaults(
   defineProps<{
@@ -11,25 +13,22 @@ const props = withDefaults(
   { dueDates: () => [] },
 );
 
-const emit = defineEmits<{ select: [date: string]; 'whole-month': []; dismiss: [] }>();
-
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const emit = defineEmits<{ select: [date: string]; 'whole-month': [] }>();
 
 const dues = computed(() => new Set(props.dueDates));
 
-const selectedLabel = computed(() => {
-  if (props.selectedDate === null) return null;
-  const [y, m, d] = props.selectedDate.split('-').map(Number);
-  return new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-});
+const selectedLabel = computed(() =>
+  props.selectedDate === null ? null : formatShortDate(props.selectedDate),
+);
 
-function cellLabel(cell: MonthDayCell): string {
-  if (cell.date === null) return '';
-  const [y, m, d] = cell.date.split('-').map(Number);
-  const day = new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' });
-  const spend = cell.spend === 0 ? 'no spend' : `₱${(cell.spend / 100).toLocaleString('en-PH')} spent`;
-  return `${day}, ${spend}`;
-}
+const cellsView = computed(() =>
+  props.cells.map((cell) => {
+    if (cell.date === null) return { ...cell, ariaLabel: '' };
+    const day = formatMonthDayLong(cell.date);
+    const spend = cell.spend === 0 ? 'no spend' : `${formatPesoRaw(cell.spend)} spent`;
+    return { ...cell, ariaLabel: `${day}, ${spend}` };
+  }),
+);
 </script>
 
 <template>
@@ -39,13 +38,13 @@ function cellLabel(cell: MonthDayCell): string {
     </div>
 
     <div class="grid">
-      <template v-for="(cell, i) in cells" :key="cell.date ?? `blank-${i}`">
+      <template v-for="(cell, i) in cellsView" :key="cell.date ?? `blank-${i}`">
         <span v-if="cell.date === null" class="blank"></span>
         <button
           v-else
           type="button"
           :class="['cell', { today: cell.isToday, future: cell.isFuture, selected: cell.date === selectedDate }]"
-          :aria-label="cellLabel(cell)"
+          :aria-label="cell.ariaLabel"
           :aria-pressed="cell.date === selectedDate"
           @click="emit('select', cell.date!)"
         >

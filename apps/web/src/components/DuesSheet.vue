@@ -1,16 +1,23 @@
+<script lang="ts">
+import type { DueRow } from '../domain/dues';
+
+const KIND_LABEL: Record<DueRow['kind'], string> = {
+  subscription: 'subscription', loan: 'loan', bill: 'bill', transfer: 'transfer',
+};
+</script>
+
 <script setup lang="ts">
-// §7.5 Monthly dues — expanded breakdown (wireframe B2), a bottom sheet like the other
-// sheets. Dark hero (due total + still-due), one row per due (name, due date, loan count,
-// paid ✓ or "Log it"), next-month projection + diff note. No charts. Numbers come from the
-// store's domain-wired computeds (§4); "Log it" is the only thing that makes a due hit E.
+import { computed } from 'vue';
 import { useSheetGuard } from '../composables/useSheetGuard';
-import type { DueRow, NextMonthDues } from '../domain/dues';
+import type { NextMonthDues } from '../domain/dues';
+import { formatMonthLong, ordinal } from '../utils/dateFormat';
+import { formatPesoCompact, formatPesoSpaced as pesoWhole } from '../utils/money';
 
 const props = defineProps<{
   rows: DueRow[];
   total: number;
   stillDue: number;
-  month: string; // 'YYYY-MM'
+  month: string;
   nextMonth: NextMonthDues;
   busyId?: string | null;
 }>();
@@ -18,29 +25,8 @@ const emit = defineEmits<{ logDue: [id: string]; close: [] }>();
 
 useSheetGuard(() => emit('close'));
 
-const KIND_LABEL: Record<DueRow['kind'], string> = {
-  subscription: 'subscription', loan: 'loan', bill: 'bill', transfer: 'transfer',
-};
+const monthLabel = computed(() => formatMonthLong(props.month));
 
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  const abs = Math.abs(centavos);
-  const opts = abs % 100 === 0 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `${sign}₱ ${(abs / 100).toLocaleString('en-PH', opts)}`;
-}
-
-function monthName(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
-}
-
-function ordinal(day: number): string {
-  const tens = day % 100;
-  if (tens >= 11 && tens <= 13) return `${day}th`;
-  return `${day}${['th', 'st', 'nd', 'rd'][day % 10] ?? 'th'}`;
-}
-
-/** "due 15th · subscription" or "due 30th · loan · 14 of 24". */
 function subtitle(row: DueRow): string {
   let s = `due ${ordinal(row.dueDay)} · ${KIND_LABEL[row.kind]}`;
   if (row.loanTotal !== null && row.loanRemaining !== null) {
@@ -49,19 +35,16 @@ function subtitle(row: DueRow): string {
   return s;
 }
 
-const diffNote = (): string | null => {
+const diffNote = computed<string | null>(() => {
   if (props.nextMonth.reason === null) return null;
   const sign = props.nextMonth.delta >= 0 ? '+' : '−';
-  return `${sign}${pesoWhole(Math.abs(props.nextMonth.delta)).replace('₱ ', '₱')} · ${props.nextMonth.reason}`;
-};
-</script>
-
-<template>
+  return `${sign}${formatPesoCompact(Math.abs(props.nextMonth.delta))} · ${props.nextMonth.reason}`;
+});
+</script><template>
   <div class="sheet-backdrop" @pointerdown.self="emit('close')">
     <section class="sheet sheet-panel" role="dialog" aria-modal="true" aria-label="Monthly dues">
-      <!-- Monthly dues summary and remaining balance -->
       <div class="hero">
-        <span class="hero-label">Due this month · {{ monthName(month) }}</span>
+        <span class="hero-label">Due this month · {{ monthLabel }}</span>
         <span class="hero-amount amount">{{ pesoWhole(total) }}</span>
         <span class="hero-sub mono">{{ pesoWhole(stillDue) }} still due</span>
       </div>
@@ -96,7 +79,7 @@ const diffNote = (): string | null => {
           <span class="next-label">Next month</span>
           <span class="next-amount mono">{{ pesoWhole(nextMonth.total) }}</span>
         </div>
-        <span v-if="diffNote()" class="next-diff mono">{{ diffNote() }}</span>
+        <span v-if="diffNote" class="next-diff mono">{{ diffNote }}</span>
       </div>
 
       <p class="foot">Marking a due paid logs the transaction once and updates your budget.</p>
@@ -124,7 +107,7 @@ const diffNote = (): string | null => {
 .hero-amount {
   font-size: 26px;
   font-weight: 800;
-  color: #ffc93e; /* saffron money moment (§5) */
+  color: #ffc93e;
 }
 .hero-sub {
   font-size: var(--text-sm);

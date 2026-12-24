@@ -1,16 +1,9 @@
 <script setup lang="ts">
+import { formatPesoSpaced } from '../utils/money';
 import CategoryIcon from './CategoryIcon.vue';
 
 defineProps<{ total: number; paidCount: number; dueCount: number }>();
 defineEmits<{ open: [] }>();
-
-function pesoWhole(centavos: number): string {
-  const opts =
-    centavos % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `₱ ${(centavos / 100).toLocaleString('en-PH', opts)}`;
-}
 </script>
 
 <template>
@@ -30,7 +23,7 @@ function pesoWhole(centavos: number): string {
     </span>
 
     <span class="dues-right">
-      <span class="dues-total mono">{{ pesoWhole(total) }}</span>
+      <span class="dues-total mono">{{ formatPesoSpaced(total) }}</span>
       <CategoryIcon name="arrow-right" :size="17" :stroke-width="1.9" class="chevron" />
     </span>
   </button>

@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import { formatMonthLong } from '../utils/dateFormat';
+import { formatPesoCurrency } from '../utils/money';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
 import type { SweepOffer } from '../domain/gamification';
 
@@ -11,7 +13,6 @@ const emit = defineEmits<{ confirm: [sourceId: string, destinationId: string]; c
 
 useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 const sourceAccounts = computed(() =>
   store.accounts.filter((a) => !a.archived && !isSavingsAccount(a)),
@@ -48,10 +49,7 @@ const destinationLabel = computed(
   () => store.accounts.find((a) => a.id === destinationId.value)?.name ?? 'Select account',
 );
 
-const monthLabel = computed(() => {
-  const [y, m] = props.offer.month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'long' });
-});
+const monthLabel = computed(() => formatMonthLong(props.offer.month));
 
 const canConfirm = computed(
   () =>
@@ -74,7 +72,7 @@ function confirm(): void {
 
       <div class="figure">
         <span class="figure-label">Moving into savings</span>
-        <span class="figure-amount amount">{{ peso.format(offer.leftover / 100) }}</span>
+        <span class="figure-amount amount">{{ formatPesoCurrency(offer.leftover) }}</span>
         <span class="figure-note">counts ×2 toward your streak</span>
       </div>
 

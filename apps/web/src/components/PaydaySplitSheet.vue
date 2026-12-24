@@ -1,12 +1,10 @@
 <script setup lang="ts">
-// §7.3 payday split sheet (wireframe A5) — offered after logging income, never forced.
-// Allocation amounts come from domain allocateSplit (same precedent as LogSheet's
-// isSavingsAccount import); persistence goes through the store.
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { allocateSplit, parsePresetBuckets } from '../domain/split';
 import { isSavingsAccount } from '../domain/stats';
 import { useSheetGuard } from '../composables/useSheetGuard';
+import { formatPesoCurrency } from '../utils/money';
 import {
   applyMoneyInputEvent,
   formatCentavosForInput,
@@ -22,13 +20,14 @@ const emit = defineEmits<{ done: [] }>();
 useSheetGuard(() => emit('done'));
 const store = useLedgerStore();
 
-/** Editable bucket rows + the value as typed (pesos or %), converted at the boundary. */
 interface Row {
+  id: number;
   bucket: SplitBucket;
   text: string;
   invalid: boolean;
 }
 
+let nextRowId = 1;
 const rows = ref<Row[]>([]);
 const activePresetId = ref<string | null>(null);
 const namingPreset = ref(false);
@@ -36,7 +35,6 @@ const presetName = ref('');
 const applying = ref(false);
 const editingTargetRowIndex = ref<number | null>(null);
 
-const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const categoryName = computed(() => new Map(store.categories.map((c) => [c.id, c.name])));
 const accountName = computed(() => new Map(store.accounts.map((a) => [a.id, a.name])));
 const expenseCategories = computed(() => store.categories.filter((c) => c.kind === 'expense'));
@@ -69,19 +67,15 @@ const canApply = computed(
   () => !applying.value && rows.value.length > 0 && !hasInvalidRow.value && !result.value.overAllocated,
 );
 
-/** `50% · ₱10,000` for percent rows, `₱2,000 fixed` for fixed rows (wireframe A5). */
 function rowAmount(index: number): string {
   const alloc = result.value.allocations[index];
   if (!alloc) return '';
-  const amount = peso.format(alloc.amount / 100);
+  const amount = formatPesoCurrency(alloc.amount);
   return alloc.bucket.mode === 'percent'
     ? `${(alloc.bucket.value / 100).toLocaleString('en-PH', { maximumFractionDigits: 2 })}% · ${amount}`
     : `${amount} fixed`;
 }
 
-// ── boundary conversion: typed text ⇄ integer bucket value (bp or centavos) ──
-// Percent → basis points and pesos → centavos are both ×100 at 2-decimal precision.
-// Fixed mode (₱) uses comma-formatted currency helpers; percent mode (%) stays plain numeric without commas.
 function percentFromText(text: string): number | null {
   const trimmed = text.trim();
   if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(trimmed)) return null;
@@ -186,7 +180,7 @@ function addRow(): void {
   const target: SplitBucket['target'] = expenseCategories.value[0]
     ? { type: 'budget', category_id: expenseCategories.value[0].id }
     : { type: 'account', account_id: savingsAccounts.value[0]?.id ?? '' };
-  rows.value.push({ bucket: { target, mode: 'percent', value: 0 }, text: '0', invalid: false });
+  rows.value.push({ id: nextRowId++, bucket: { target, mode: 'percent', value: 0 }, text: '0', invalid: false });
   activePresetId.value = null;
 }
 
@@ -202,8 +196,9 @@ function removeRow(index: number): void {
 function pickPreset(id: string): void {
   const preset = store.presets.find((p) => p.id === id);
   const buckets = preset ? parsePresetBuckets(preset.buckets) : null;
-  if (!buckets) return; // malformed preset JSON — ignore rather than crash (§ B6 note style)
+  if (!buckets) return;
   rows.value = buckets.map((bucket) => ({
+    id: nextRowId++,
     bucket,
     text: formatRowText(bucket.mode, bucket.value),
     invalid: false,
@@ -238,7 +233,7 @@ async function apply(): Promise<void> {
 
       <div class="income-card">
         <span class="income-label">{{ headline }}</span>
-        <span class="income-amount amount">{{ peso.format(txn.amount / 100) }}</span>
+        <span class="income-amount amount">{{ formatPesoCurrency(txn.amount) }}</span>
       </div>
 
       <div class="presets">
@@ -259,7 +254,7 @@ async function apply(): Promise<void> {
       </div>
 
       <div class="buckets">
-        <div v-for="(row, i) in rows" :key="i" class="bucket">
+        <div v-for="(row, i) in rows" :key="row.id" class="bucket">
           <button
             type="button"
             class="bucket-target"
@@ -305,7 +300,7 @@ async function apply(): Promise<void> {
         <button type="button" class="add-bucket" @click="addRow">+ bucket</button>
         <div :class="['left-free', 'mono', { over: result.overAllocated }]">
           <span>{{ result.overAllocated ? 'over-allocated' : 'left free' }}</span>
-          <span>{{ peso.format(result.leftFree / 100) }}</span>
+          <span>{{ formatPesoCurrency(result.leftFree) }}</span>
         </div>
       </div>
 
@@ -355,7 +350,7 @@ async function apply(): Promise<void> {
 .income-amount {
   font-size: var(--text-lg);
   font-weight: 800;
-  color: #ffc93e; /* saffron money moment */
+  color: #ffc93e;
 }
 .presets {
   display: flex;

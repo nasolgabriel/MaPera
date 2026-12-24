@@ -1,19 +1,15 @@
 <script setup lang="ts">
-// §6.4 spend-by-month / net bars. Presentation only — the monthly series arrives as a
-// prop (money math lives in domain/statistics + the store, §4). Handles signed values so
-// the Net tab (free_cash_flow, which can go negative) shares one component with the
-// positive-only expense bars. The live partial month is drawn outlined and excluded from
-// the headline change (§8.7).
 import { computed } from 'vue';
 import { useChartScrub } from '../composables/useChartScrub';
 import { useReveal } from '../composables/useReveal';
+import { formatMonthShort, formatMonthShortYear } from '../utils/dateFormat';
+import { formatMomChange, formatPesoRounded } from '../utils/money';
 import ChartTooltip from './ChartTooltip.vue';
 import type { SeriesPoint } from '../domain/statistics';
 
 const props = defineProps<{
   points: SeriesPoint[];
   label: string;
-  /** mom_change of the last two COMPLETED months; null → "—". */
   changePct: number | null;
 }>();
 
@@ -40,41 +36,22 @@ const geometry = computed(() => {
       x: i * slot + slot / 2 - barW / 2,
       w: barW,
       y: p.value >= 0 ? zeroY - h : zeroY,
-      /** never fully invisible for a nonzero month */
       h: p.value === 0 ? 0 : Math.max(1.5, h),
     };
   });
   return { bars, zeroY, hasNegative: maxNeg > 0 };
 });
 
-function monthShort(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'short' });
-}
+const axisLabels = computed(() =>
+  props.points.map((p) => ({ month: p.month, partial: p.partial, label: formatMonthShort(p.month) })),
+);
 
-const changeLabel = computed(() => {
-  if (props.changePct === null) return '—';
-  const rounded = Math.round(props.changePct);
-  if (rounded === 0) return 'flat vs last month';
-  return `${rounded < 0 ? '▼' : '▲'} ${Math.abs(rounded)}% vs last month`;
-});
+const changeLabel = computed(() => formatMomChange(props.changePct));
 
-// ── E3 scrub + tooltip ──
 const scrub = useChartScrub(() => props.points.length);
 
-// Reveal: bars wipe up from the baseline, staggered (instant under reduced motion).
 const revealed = useReveal(() => props.points.length > 0);
 
-function pesoWhole(centavos: number): string {
-  const sign = centavos < 0 ? '−' : '';
-  return `${sign}₱ ${Math.round(Math.abs(centavos) / 100).toLocaleString('en-PH')}`;
-}
-function monthYear(month: string): string {
-  const [y, m] = month.split('-').map(Number);
-  return new Date(y!, m! - 1, 1).toLocaleDateString('en-PH', { month: 'short', year: 'numeric' });
-}
-
-/** Selected bar in viewBox coords (marker/center) + % (tooltip), or null. */
 const selected = computed(() => {
   const i = scrub.selected.value;
   if (i === null) return null;
@@ -86,7 +63,7 @@ const selected = computed(() => {
   return { index: i, month: p.month, value: p.value, cx, topY, xPct: (cx / W) * 100, yPct: (topY / H) * 100 };
 });
 const tooltipText = computed(() =>
-  selected.value ? `${monthYear(selected.value.month)} · ${pesoWhole(selected.value.value)}` : '',
+  selected.value ? `${formatMonthShortYear(selected.value.month)} · ${formatPesoRounded(selected.value.value)}` : '',
 );
 const ariaText = computed(() => tooltipText.value || props.label);
 </script>
@@ -151,7 +128,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
     </div>
 
     <div class="axis">
-      <span v-for="p in points" :key="p.month" class="mono" :class="{ now: p.partial }">{{ monthShort(p.month) }}</span>
+      <span v-for="a in axisLabels" :key="a.month" class="mono" :class="{ now: a.partial }">{{ a.label }}</span>
     </div>
   </section>
 </template>
@@ -189,7 +166,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
 .plot {
   width: 100%;
   height: 84px;
-  touch-action: none; /* the scrub owns horizontal drag, not page scroll */
+  touch-action: none;
   cursor: pointer;
   border-radius: 6px;
   outline: none;
@@ -207,15 +184,14 @@ const ariaText = computed(() => tooltipText.value || props.label);
   stroke-dasharray: 2 2;
   opacity: 0.5;
   vector-effect: non-scaling-stroke;
-  transition: transform var(--dur-move) var(--ease-standard); /* glide to follow the finger */
+  transition: transform var(--dur-move) var(--ease-standard);
 }
 .bar {
   fill: var(--color-primary);
   transform: scaleY(0);
   transform-box: fill-box;
-  transform-origin: bottom; /* wipe up from the baseline */
+  transform-origin: bottom;
   transition:
-    /* standard, not spring: a bar overshooting its own value reads as a wrong figure (§5) */
     transform var(--dur-reveal) var(--ease-standard) var(--stagger, 0ms),
     fill var(--dur-move) var(--ease-standard);
 }
@@ -223,11 +199,11 @@ const ariaText = computed(() => tooltipText.value || props.label);
   transform: scaleY(1);
 }
 .bar.selected {
-  fill: var(--color-accent); /* selected month = a money moment (§5); no cap semantic here */
+  fill: var(--color-accent);
 }
 .bar.negative {
   fill: var(--color-danger);
-  transform-origin: top; /* negatives hang from the zero line — wipe downward, away from zero */
+  transform-origin: top;
 }
 .bar.selected.negative {
   fill: var(--color-accent);
@@ -243,7 +219,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
   stroke: var(--color-danger);
 }
 .bar.partial.selected {
-  stroke: var(--color-accent); /* keep the selected accent even on the outlined live month */
+  stroke: var(--color-accent);
 }
 .zero {
   stroke: var(--color-border);

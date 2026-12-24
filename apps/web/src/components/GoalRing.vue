@@ -1,13 +1,10 @@
 <script setup lang="ts">
-// Pure presentation: the progress fraction comes in as a prop (goal math lives in
-// domain/savings). Single-value ring — DonutChart is annular/multi-slice, this is simpler.
-// Matches the C1 wireframe: saffron progress on a muted track, % label in the hole.
 import { computed } from 'vue';
 import { useReveal } from '../composables/useReveal';
 
 const props = withDefaults(defineProps<{ fraction: number; size?: number }>(), { size: 44 });
 
-const revealed = useReveal(() => true);
+const revealed = useReveal();
 const clamped = computed(() => Math.min(1, Math.max(0, props.fraction)));
 const pct = computed(() => `${Math.round(clamped.value * 100)}%`);
 const dashOffset = computed(() => 100 - clamped.value * 100);

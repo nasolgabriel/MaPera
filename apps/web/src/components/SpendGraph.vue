@@ -1,21 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useReveal } from '../composables/useReveal';
+import { formatWeekdayShort, WEEKDAYS } from '../utils/dateFormat';
+import { formatPesoRounded, formatWholePesos } from '../utils/money';
 import type { DaySpend } from '../domain/calendar';
 
-const props = withDefaults(
-  defineProps<{
-    days: DaySpend[];
-    average: number | null;
-    changePct: number | null;
-    dayCap: number | null;
-    todayDate: string;
-    expanded?: boolean;
-  }>(),
-  { expanded: true },
-);
-
-const WEEKDAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const props = defineProps<{
+  days: DaySpend[];
+  average: number | null;
+  changePct: number | null;
+  dayCap: number | null;
+  todayDate: string;
+}>();
 
 const revealed = useReveal(() => props.days.length > 0);
 
@@ -28,6 +24,7 @@ const bars = computed(() =>
     over: props.dayCap !== null && d.spend > props.dayCap,
     isToday: d.date === props.todayDate,
     weekday: WEEKDAYS[d.weekdayIndex] ?? '',
+    amountLabel: d.spend === 0 ? '' : formatWholePesos(d.spend),
   })),
 );
 
@@ -36,14 +33,6 @@ const overCapDay = computed(() => {
   if (overs.length === 0) return null;
   return overs.reduce((worst, b) => (b.spend > worst.spend ? b : worst));
 });
-
-function pesoWhole(centavos: number): string {
-  return `₱ ${Math.round(centavos / 100).toLocaleString('en-PH')}`;
-}
-
-function amount(centavos: number): string {
-  return Math.round(centavos / 100).toLocaleString('en-PH');
-}
 
 const changeLabel = computed(() => {
   if (props.changePct === null) return '—';
@@ -56,9 +45,7 @@ const changeLabel = computed(() => {
 const dayLabel = computed(() => {
   const day = overCapDay.value;
   if (day === null) return null;
-  const [y, m, d] = day.date.split('-').map(Number);
-  const weekday = new Date(y!, m! - 1, d!).toLocaleDateString('en-PH', { weekday: 'short' });
-  return `${weekday} over cap · ${pesoWhole(day.spend)}`;
+  return `${formatWeekdayShort(day.date)} over cap · ${formatPesoRounded(day.spend)}`;
 });
 </script>
 
@@ -72,7 +59,7 @@ const dayLabel = computed(() => {
     <div class="bars" :class="{ revealed }">
       <div v-for="(b, i) in bars" :key="b.date" class="col">
         <span class="value mono" :class="{ over: b.over, today: b.isToday }">
-          {{ b.spend === 0 ? '' : amount(b.spend) }}
+          {{ b.amountLabel }}
         </span>
         <div class="bar-track">
           <div
@@ -86,7 +73,7 @@ const dayLabel = computed(() => {
     </div>
 
     <div class="foot">
-      <span>Daily avg: <strong class="mono">{{ average === null ? '—' : `${pesoWhole(average)}/day` }}</strong></span>
+      <span>Daily avg: <strong class="mono">{{ average === null ? '—' : `${formatPesoRounded(average)}/day` }}</strong></span>
       <span v-if="dayLabel" class="over mono">{{ dayLabel }}</span>
     </div>
   </section>

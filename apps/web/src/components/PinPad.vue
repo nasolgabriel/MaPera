@@ -1,5 +1,9 @@
+<script lang="ts">
+const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+</script>
+
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { PIN_LENGTH } from '../domain/lock';
 
 const props = withDefaults(
@@ -16,19 +20,23 @@ const emit = defineEmits<{ submit: [pin: string]; biometric: [] }>();
 
 const digits = ref('');
 const shaking = ref(false);
-
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+let shakeTimer: number | undefined;
 
 watch(
   () => props.shake,
   () => {
     digits.value = '';
     shaking.value = true;
-    window.setTimeout(() => {
+    window.clearTimeout(shakeTimer);
+    shakeTimer = window.setTimeout(() => {
       shaking.value = false;
     }, 380);
   },
 );
+
+onBeforeUnmount(() => {
+  window.clearTimeout(shakeTimer);
+});
 
 function press(key: string): void {
   if (props.disabled || digits.value.length >= PIN_LENGTH) return;
@@ -43,12 +51,6 @@ function backspace(): void {
   if (props.disabled) return;
   digits.value = digits.value.slice(0, -1);
 }
-
-defineExpose({
-  clear(): void {
-    digits.value = '';
-  },
-});
 </script>
 
 <template>

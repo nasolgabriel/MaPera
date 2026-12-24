@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { formatPesoCompact } from '../utils/money';
 import CategoryIcon from './CategoryIcon.vue';
 
 const props = defineProps<{
@@ -20,14 +21,6 @@ const state = computed(() => {
 });
 
 const fillScale = computed(() => Math.min(Math.max(props.used ?? 0, 0), 100) / 100);
-
-function pesoPlain(centavos: number): string {
-  const opts =
-    centavos % 100 === 0
-      ? { maximumFractionDigits: 0 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  return `₱${(centavos / 100).toLocaleString('en-PH', opts)}`;
-}
 </script>
 
 <template>
@@ -37,7 +30,7 @@ function pesoPlain(centavos: number): string {
         <CategoryIcon v-if="icon" :name="icon" :size="17" class="bar-icon" />
         <span class="label">{{ label }}</span>
       </span>
-      <span class="numbers mono">{{ pesoPlain(spent) }} <span class="sep">/</span> {{ pesoPlain(cap) }}</span>
+      <span class="numbers mono">{{ formatPesoCompact(spent) }} <span class="sep">/</span> {{ formatPesoCompact(cap) }}</span>
     </div>
     <div class="track">
       <div :class="['fill', state]" :style="{ transform: `scaleX(${fillScale})` }"></div>

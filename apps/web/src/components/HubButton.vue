@@ -1,12 +1,4 @@
-<script setup lang="ts">
-// Tap opens /log; 350ms hold opens the grouped navigation hub.
-// Renders as a 62px navy circle with a saffron rim when closed and a ✕ button when open.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { useLedgerStore } from '../stores/ledger';
-import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
-import CategoryIcon from './CategoryIcon.vue';
-
+<script lang="ts">
 const HOLD_MS = 350;
 
 interface HubItem {
@@ -36,9 +28,20 @@ const TOOL_SHORTCUTS: readonly HubItem[] = [
   { routeName: 'lock', label: 'App Lock', icon: 'shield' },
 ];
 
-const router = useRouter();
-const route = useRoute();
-const store = useLedgerStore();
+const HUB_ROUTES = new Set([
+  'budget',
+  'savings',
+  'stats',
+  'more',
+  'caps',
+  'card',
+  'items',
+  'accounts',
+  'discounts',
+  'growth',
+  'lock',
+  'backup',
+]);
 
 const NON_TEXT_INPUT_TYPES = new Set([
   'button',
@@ -50,6 +53,18 @@ const NON_TEXT_INPUT_TYPES = new Set([
   'reset',
   'hidden',
 ]);
+</script>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useLedgerStore } from '../stores/ledger';
+import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
+import CategoryIcon from './CategoryIcon.vue';
+
+const router = useRouter();
+const route = useRoute();
+const store = useLedgerStore();
 
 function isTextInput(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -70,20 +85,7 @@ const visible = computed(
     !sheetOpen.value &&
     !keyboardOpen.value &&
     !(route.name === 'backup' && route.query.from === 'onboarding') &&
-    [
-      'budget',
-      'savings',
-      'stats',
-      'more',
-      'caps',
-      'card',
-      'items',
-      'accounts',
-      'discounts',
-      'growth',
-      'lock',
-      'backup',
-    ].includes(String(route.name)),
+    HUB_ROUTES.has(String(route.name)),
 );
 
 const open = ref(false);
@@ -161,7 +163,6 @@ function onPointerCancel(): void {
   highlighted.value = null;
 }
 
-/** Keyboard activation (Enter/Space) arrives as a click with detail 0. */
 function onClick(e: MouseEvent): void {
   if (e.detail !== 0) return;
   if (open.value) close();
@@ -242,9 +243,7 @@ onBeforeUnmount(() => {
   unregisterHubDismiss?.();
   unregisterHubDismiss = null;
 });
-</script>
-
-<template>
+</script><template>
   <div v-if="visible">
     <Transition name="hub-overlay">
       <div
@@ -261,7 +260,6 @@ onBeforeUnmount(() => {
             <button type="button" class="hub-dismiss" aria-label="Close menu" @click="close">✕</button>
           </div>
 
-          <!-- Group 1: Primary Modules -->
           <section class="hub-group">
             <h2 class="hub-group-title">Modules</h2>
             <div class="hub-grid">
@@ -283,7 +281,6 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <!-- Group 2: Money & Budgets -->
           <section class="hub-group">
             <h2 class="hub-group-title">Manage Money</h2>
             <div class="hub-grid">
@@ -305,7 +302,6 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <!-- Group 3: Tools & Security -->
           <section class="hub-group">
             <h2 class="hub-group-title">Tools &amp; Security</h2>
             <div class="hub-grid">
@@ -543,7 +539,6 @@ onBeforeUnmount(() => {
   transition-delay: 0ms;
 }
 
-/* Floating Bottom-Center Button */
 .hub-wrap {
   position: fixed;
   bottom: calc(20px + var(--safe-bottom));
