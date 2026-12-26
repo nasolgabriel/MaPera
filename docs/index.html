@@ -3,170 +3,1022 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Privacy Policy | MaPera</title>
+    <meta name="theme-color" content="#1E3A6E" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0A0F1A" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="Privacy Policy for MaPera (com.mapera.app), an offline-first personal finance app. Your financial records stay on your device."
+    />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      id="gfonts"
+      href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700;800&family=Spline+Sans+Mono:wght@400&display=swap"
+      rel="stylesheet"
+      media="print"
+    />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;700;800&family=Spline+Sans+Mono:wght@400&display=swap" rel="stylesheet" /></noscript>
+    <title>Privacy Policy — MaPera</title>
     <style>
+      :root {
+        --bg: #e9eef5;
+        --surface: #ffffff;
+        --muted: #f1f5fa;
+        --border: #cfd8e6;
+        --divider: #e2e8f2;
+        --primary: #1e3a6e;
+        --on-primary: #fcfcfd;
+        --accent: #f6b51e;
+        --accent-text: #8c6100;
+        --text: #141e35;
+        --text-dim: #526078;
+        --success: #0d7a3f;
+        --success-bg: #e7f4ec;
+        --shadow: 0 18px 48px -24px rgba(20, 30, 53, 0.16), 0 2px 6px rgba(20, 30, 53, 0.04);
+        --font-sans: 'Libre Franklin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+        --font-mono: 'Spline Sans Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --radius: 16px;
+        --radius-sm: 10px;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0a0f1a;
+          --surface: #141e33;
+          --muted: #1d2b47;
+          --border: #2b3b5c;
+          --divider: #22304d;
+          --primary: #7fa3e0;
+          --on-primary: #101725;
+          --accent: #ffc93e;
+          --accent-text: #ffc93e;
+          --text: #f1f5fb;
+          --text-dim: #93a4be;
+          --success: #4cc383;
+          --success-bg: rgba(76, 195, 131, 0.14);
+          --shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.65);
+        }
+      }
+
       * {
         box-sizing: border-box;
       }
 
+      html {
+        scroll-behavior: smooth;
+        -webkit-text-size-adjust: 100%;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+      }
+
+      ::selection {
+        background: var(--accent);
+        color: #16213a;
+      }
+
       body {
         margin: 0;
-        padding: 48px 20px 80px;
-        background: #ffffff;
-        color: #000000;
-        font-family: Georgia, 'Times New Roman', serif;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
         font-size: 16px;
-        line-height: 1.7;
+        line-height: 1.65;
+        font-variant-numeric: tabular-nums;
+        text-rendering: optimizeLegibility;
       }
 
-      main {
-        max-width: 680px;
-        margin: 0 auto;
+      ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
       }
 
-      header {
-        border-bottom: 1px solid #000000;
-        padding-bottom: 20px;
-        margin-bottom: 32px;
+      ::-webkit-scrollbar-track {
+        background: transparent;
       }
 
-      h1 {
-        margin: 0 0 10px;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-        font-size: 28px;
-        font-weight: 700;
-        line-height: 1.25;
-        color: #000000;
-      }
-
-      .meta {
-        margin: 0;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-        font-size: 14px;
-        line-height: 1.6;
-        color: #000000;
-      }
-
-      h2 {
-        margin: 32px 0 10px;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-        font-size: 18px;
-        font-weight: 600;
-        color: #000000;
-      }
-
-      p,
-      ul {
-        margin: 0 0 14px;
-      }
-
-      ul {
-        padding-left: 24px;
-      }
-
-      li {
-        margin-bottom: 6px;
+      ::-webkit-scrollbar-thumb {
+        background: var(--border);
+        border: 3px solid var(--bg);
+        border-radius: 999px;
       }
 
       a {
-        color: #000000;
+        color: var(--primary);
+        text-decoration: underline;
+        text-decoration-thickness: 1.5px;
+        text-underline-offset: 3px;
+        transition: opacity 150ms ease;
+      }
+
+      a:hover {
+        opacity: 0.78;
+      }
+
+      a:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+        border-radius: 4px;
+      }
+
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 12px;
+        z-index: 50;
+        padding: 10px 16px;
+        background: var(--primary);
+        color: var(--on-primary);
+        border-radius: var(--radius-sm);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .skip-link:focus {
+        left: 12px;
+      }
+
+      .topbar {
+        border-bottom: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .topbar-inner {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 14px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--text);
+        text-decoration: none;
+        font-weight: 800;
+        font-size: 1rem;
+        letter-spacing: -0.02em;
+      }
+
+      .brand svg {
+        width: 30px;
+        height: 30px;
+        flex: none;
+      }
+
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .print-btn {
+        appearance: none;
+        background: var(--muted);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 7px 14px;
+        font: inherit;
+        font-size: 0.8125rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .print-btn:hover {
+        background: var(--divider);
+      }
+
+      .layout {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 32px 20px 72px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+      }
+
+      @media (min-width: 960px) {
+        .layout {
+          padding: 44px 28px 96px;
+          grid-template-columns: 224px minmax(0, 1fr);
+          gap: 44px;
+        }
+      }
+
+      .toc {
+        display: none;
+      }
+
+      @media (min-width: 960px) {
+        .toc {
+          display: block;
+          position: sticky;
+          top: 28px;
+        }
+      }
+
+      .toc-title {
+        margin: 0 0 12px;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .toc-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .toc-list a {
+        display: block;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 0.84rem;
+        line-height: 1.35;
+        color: var(--text-dim);
+        text-decoration: none;
+        transition: background-color 150ms ease, color 150ms ease;
+      }
+
+      .toc-list a:hover {
+        color: var(--text);
+        background: var(--muted);
+        opacity: 1;
+      }
+
+      .toc-list a.active {
+        color: var(--primary);
+        background: var(--surface);
+        font-weight: 600;
+        box-shadow: inset 0 0 0 1px var(--border);
+      }
+
+      .doc {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        padding: 32px 24px 40px;
+      }
+
+      @media (min-width: 640px) {
+        .doc {
+          padding: 48px 52px 56px;
+        }
+      }
+
+      .doc-header {
+        padding-bottom: 28px;
+        border-bottom: 1px solid var(--divider);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.85rem, 3.6vw, 2.5rem);
+        font-weight: 800;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+        color: var(--text);
+        text-wrap: balance;
+      }
+
+      .lead {
+        margin: 14px 0 0;
+        max-width: 62ch;
+        font-size: 1.0625rem;
+        line-height: 1.6;
+        color: var(--text-dim);
+      }
+
+      .meta-grid {
+        margin: 26px 0 0;
+        padding-top: 20px;
+        border-top: 1px solid var(--divider);
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 16px 24px;
+      }
+
+      .meta-item dt {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--text-dim);
+        margin-bottom: 2px;
+      }
+
+      .meta-item dd {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .summary-panel {
+        margin: 28px 0 0;
+        padding: 20px 22px;
+        background: var(--muted);
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-sm);
+      }
+
+      .summary-panel h2 {
+        margin: 0 0 14px;
+        font-size: 0.95rem;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--text);
+      }
+
+      .facts {
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+        gap: 12px 20px;
+      }
+
+      .fact {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .fact dt {
+        font-size: 0.78rem;
+        color: var(--text-dim);
+      }
+
+      .fact dd {
+        margin: 0;
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: var(--text);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .fact .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        background: var(--success-bg);
+        color: var(--success);
+      }
+
+      .mobile-toc {
+        margin: 24px 0 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--surface);
+      }
+
+      @media (min-width: 960px) {
+        .mobile-toc {
+          display: none;
+        }
+      }
+
+      .mobile-toc summary {
+        padding: 12px 16px;
+        font-size: 0.875rem;
+        font-weight: 700;
+        cursor: pointer;
+        color: var(--text);
+      }
+
+      .mobile-toc ol {
+        margin: 0;
+        padding: 0 16px 14px 36px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 0.875rem;
+      }
+
+      .mobile-toc a {
+        text-decoration: none;
+        color: var(--text-dim);
+      }
+
+      .mobile-toc a:hover {
+        color: var(--primary);
         text-decoration: underline;
       }
 
-      code {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-        font-size: 0.9em;
+      .prose {
+        max-width: 68ch;
       }
 
-      footer {
+      .prose section {
+        margin-top: 40px;
+        scroll-margin-top: 24px;
+      }
+
+      .prose h2 {
+        margin: 0 0 12px;
+        font-size: 1.25rem;
+        font-weight: 800;
+        line-height: 1.3;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        text-wrap: balance;
+      }
+
+      .prose h3 {
+        margin: 20px 0 8px;
+        font-size: 0.98rem;
+        font-weight: 700;
+        color: var(--text);
+      }
+
+      .prose p {
+        margin: 0 0 14px;
+        color: var(--text);
+      }
+
+      .prose p:last-child {
+        margin-bottom: 0;
+      }
+
+      .prose ul,
+      .prose ol {
+        margin: 0 0 16px;
+        padding-left: 22px;
+        color: var(--text);
+      }
+
+      .prose li {
+        margin-bottom: 8px;
+      }
+
+      .prose li:last-child {
+        margin-bottom: 0;
+      }
+
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.86em;
+        background: var(--muted);
+        border: 1px solid var(--divider);
+        border-radius: 6px;
+        padding: 1px 6px;
+        color: var(--text);
+        word-break: break-word;
+      }
+
+      .table-wrap {
+        margin: 16px 0 18px;
+        overflow-x: auto;
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-sm);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+        text-align: left;
+      }
+
+      thead {
+        background: var(--muted);
+      }
+
+      th {
+        padding: 10px 14px;
+        font-weight: 700;
+        font-size: 0.8rem;
+        color: var(--text);
+        border-bottom: 1px solid var(--divider);
+      }
+
+      td {
+        padding: 11px 14px;
+        vertical-align: top;
+        border-bottom: 1px solid var(--divider);
+        color: var(--text);
+      }
+
+      tbody tr:last-child td {
+        border-bottom: none;
+      }
+
+      .status-ok {
+        font-weight: 700;
+        color: var(--success);
+        white-space: nowrap;
+      }
+
+      .status-note {
+        font-weight: 600;
+        color: var(--text-dim);
+        white-space: nowrap;
+      }
+
+      .contact-box {
+        margin-top: 16px;
+        padding: 18px 20px;
+        background: var(--muted);
+        border: 1px solid var(--divider);
+        border-radius: var(--radius-sm);
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .contact-box p {
+        margin: 0;
+        font-size: 0.9375rem;
+      }
+
+      .doc-footer {
         margin-top: 48px;
-        padding-top: 16px;
-        border-top: 1px solid #000000;
-        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
-        font-size: 13px;
-        color: #000000;
+        padding-top: 20px;
+        border-top: 1px solid var(--divider);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px 20px;
+        font-size: 0.8125rem;
+        color: var(--text-dim);
+      }
+
+      @media print {
+        :root {
+          --bg: #ffffff;
+          --surface: #ffffff;
+          --muted: #f5f5f5;
+          --border: #d0d0d0;
+          --divider: #dcdcdc;
+          --text: #111111;
+          --text-dim: #444444;
+          --primary: #111111;
+          --success: #111111;
+          --success-bg: #eeeeee;
+        }
+
+        body {
+          font-size: 11pt;
+        }
+
+        .topbar,
+        .toc,
+        .mobile-toc,
+        .skip-link {
+          display: none !important;
+        }
+
+        .layout {
+          display: block;
+          max-width: none;
+          padding: 0;
+        }
+
+        .doc {
+          border: none;
+          box-shadow: none;
+          padding: 0;
+        }
+
+        .prose section {
+          break-inside: avoid-page;
+          margin-top: 24px;
+        }
+
+        a {
+          text-decoration: none;
+          color: #111111;
+        }
       }
     </style>
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Privacy Policy</h1>
-        <p class="meta">
-          <strong>Application:</strong> MaPera (<code>com.mapera.app</code>)<br />
-          <strong>Effective Date:</strong> December 24, 2026<br />
-          <strong>Developer:</strong> Gabriel Nasol<br />
-          <strong>Contact:</strong> <a href="mailto:YOUR_EMAIL_HERE">YOUR_EMAIL_HERE</a>
-        </p>
-      </header>
+    <a class="skip-link" href="#policy-content">Skip to privacy policy</a>
 
-      <h2>1. Summary</h2>
-      <p>
-        MaPera is an offline personal finance app. Your financial records stay on your device. I do not collect,
-        transmit, sell, or share your personal or financial data.
-      </p>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#top">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="58" height="58" rx="15" fill="#1E3A6E" stroke="#F6B51E" stroke-width="2.4" />
+            <rect x="12" y="15" width="40" height="34" rx="5.5" fill="#8FB2ED" fill-opacity="0.32" />
+            <rect x="15.5" y="13" width="23" height="17" rx="3" fill="#F6B51E" />
+            <rect x="19" y="17" width="5.5" height="4.2" rx="1" fill="#1E3A6E" />
+            <rect x="28" y="17" width="21" height="14" rx="3" fill="#8FB2ED" />
+            <path
+              d="M12 25.5c0-1.4 1.1-2.5 2.5-2.5h8.2c1.2 0 2.2.7 2.8 1.8 1.3 2.3 3.7 3.7 6.5 3.7s5.2-1.4 6.5-3.7c.6-1.1 1.6-1.8 2.8-1.8h8.2c1.4 0 2.5 1.1 2.5 2.5V44c0 3-2.5 5.5-5.5 5.5h-29C14.5 49.5 12 47 12 44V25.5z"
+              fill="#FCFCFD"
+            />
+            <path d="M18 41.5h28" stroke="#1E3A6E" stroke-opacity="0.65" stroke-width="2.6" stroke-linecap="round" />
+          </svg>
+          <span>MaPera</span>
+        </a>
+        <div class="topbar-actions">
+          <button id="print-btn" type="button" class="print-btn">Print / Save PDF</button>
+        </div>
+      </div>
+    </header>
 
-      <h2>2. Data Collection</h2>
-      <p>
-        MaPera collects no data. It has no user accounts, no backend servers, no analytics, no ads, and no tracking
-        SDKs. The Android app does not request the <code>INTERNET</code> permission.
-      </p>
+    <div id="top" class="layout">
+      <nav class="toc" aria-label="On this page">
+        <p class="toc-title">On this page</p>
+        <ul class="toc-list">
+          <li><a href="#scope">1. Scope &amp; Overview</a></li>
+          <li><a href="#not-collected">2. Data Not Collected</a></li>
+          <li><a href="#local-storage">3. Local Storage</a></li>
+          <li><a href="#permissions">4. Device Permissions</a></li>
+          <li><a href="#security">5. Security Measures</a></li>
+          <li><a href="#exports">6. Backups &amp; Exports</a></li>
+          <li><a href="#third-party">7. External Links &amp; Tips</a></li>
+          <li><a href="#retention">8. Retention &amp; Deletion</a></li>
+          <li><a href="#children">9. Children's Privacy</a></li>
+          <li><a href="#rights">10. Your Privacy Rights</a></li>
+          <li><a href="#changes">11. Policy Changes</a></li>
+          <li><a href="#contact">12. Contact</a></li>
+        </ul>
+      </nav>
 
-      <h2>3. Local Storage</h2>
-      <p>
-        MaPera keeps every record you enter on your device. This includes accounts, balances, transactions, budgets,
-        goals, recurring dues, investment values, saved items, and preferences. The app uses two storage locations:
-      </p>
-      <ul>
-        <li>A local SQLite database, encrypted with SQLCipher once you turn on App Lock.</li>
-        <li>Local app storage for preferences such as your theme, onboarding status, and PIN metadata.</li>
-      </ul>
-      <p>
-        The Android manifest sets <code>allowBackup="false"</code> and defines <code>dataExtractionRules</code> to
-        block cloud backups and device-to-device transfers of app data.
-      </p>
+      <article id="policy-content" class="doc">
+        <header class="doc-header">
+          <h1>Privacy Policy</h1>
+          <p class="lead">
+            MaPera is an offline-first personal finance app. Your accounts, budgets, and transactions stay on your
+            device. I do not collect, transmit, sell, or share your personal or financial information.
+          </p>
 
-      <h2>4. PIN and Biometric Lock</h2>
-      <ul>
-        <li>When you set a PIN, MaPera saves a salted PBKDF2-SHA256 verifier. It does not save your raw PIN.</li>
-        <li>
-          When you enable biometrics, Android handles authentication. MaPera does not read, store, or transmit your
-          fingerprint or face data.
-        </li>
-      </ul>
+          <dl class="meta-grid">
+            <div class="meta-item">
+              <dt>Application</dt>
+              <dd>MaPera</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Android Package</dt>
+              <dd><code>com.mapera.app</code></dd>
+            </div>
+            <div class="meta-item">
+              <dt>Effective Date</dt>
+              <dd>December 24, 2026</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Last Updated</dt>
+              <dd>December 24, 2026</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Developer</dt>
+              <dd>Gabriel Nasol</dd>
+            </div>
+            <div class="meta-item">
+              <dt>Contact</dt>
+              <dd><a href="mailto:nasolgabrielr@gmail.com">nasolgabrielr@gmail.com</a></dd>
+            </div>
+          </dl>
 
-      <h2>5. Backups and Exports</h2>
-      <p>
-        You can export your ledger as a JSON backup (plain or passphrase-encrypted with AES-GCM and PBKDF2-SHA256) or
-        as a CSV file. MaPera creates and hands off these files through the Android share sheet when you tap Export.
-        Keep your exported files and passphrases safe.
-      </p>
+          <div class="summary-panel" aria-labelledby="summary-heading">
+            <h2 id="summary-heading">Privacy at a glance</h2>
+            <dl class="facts">
+              <div class="fact">
+                <dt>Data collected or shared</dt>
+                <dd><span class="pill">None</span></dd>
+              </div>
+              <div class="fact">
+                <dt>Account or sign-in required</dt>
+                <dd>No</dd>
+              </div>
+              <div class="fact">
+                <dt>Cloud servers or sync</dt>
+                <dd>None (on-device only)</dd>
+              </div>
+              <div class="fact">
+                <dt>Ads, analytics, or trackers</dt>
+                <dd>None</dd>
+              </div>
+              <div class="fact">
+                <dt>Android internet permission</dt>
+                <dd>Not requested</dd>
+              </div>
+              <div class="fact">
+                <dt>Local encryption</dt>
+                <dd>SQLCipher &amp; AES-256-GCM</dd>
+              </div>
+            </dl>
+          </div>
 
-      <h2>6. External Links and Tips</h2>
-      <p>
-        The optional "Buy me a coffee" screen shows static QR codes for MariBank and PayPal, plus a PayPal.Me link that
-        opens in your browser. MaPera does not process payments or receive your banking details. PayPal, MariBank, and
-        your bank handle any payment under their own privacy policies.
-      </p>
+          <details class="mobile-toc">
+            <summary>Jump to a section</summary>
+            <ol>
+              <li><a href="#scope">Scope &amp; Overview</a></li>
+              <li><a href="#not-collected">Data Not Collected</a></li>
+              <li><a href="#local-storage">Local Storage</a></li>
+              <li><a href="#permissions">Device Permissions</a></li>
+              <li><a href="#security">Security Measures</a></li>
+              <li><a href="#exports">Backups &amp; Exports</a></li>
+              <li><a href="#third-party">External Links &amp; Tips</a></li>
+              <li><a href="#retention">Retention &amp; Deletion</a></li>
+              <li><a href="#children">Children's Privacy</a></li>
+              <li><a href="#rights">Your Privacy Rights</a></li>
+              <li><a href="#changes">Policy Changes</a></li>
+              <li><a href="#contact">Contact</a></li>
+            </ol>
+          </details>
+        </header>
 
-      <h2>7. Deleting Your Data</h2>
-      <p>
-        You control your data. Delete individual records inside the app, clear MaPera's storage in Android Settings, or
-        uninstall the app.
-      </p>
+        <div class="prose">
+          <section id="scope">
+            <h2>1. Scope &amp; Overview</h2>
+            <p>
+              This Privacy Policy explains how Gabriel Nasol (&ldquo;I,&rdquo; &ldquo;me,&rdquo; or
+              &ldquo;developer&rdquo;) handles information in connection with the MaPera mobile application
+              (<code>com.mapera.app</code>) and its companion web interface (collectively, &ldquo;MaPera&rdquo;).
+            </p>
+            <p>
+              MaPera is designed to function completely offline without requiring an account, remote database, or
+              internet connection. Because no user data is sent to me or to third-party servers, you retain full
+              custody and control of your financial records.
+            </p>
+          </section>
 
-      <h2>8. Children's Privacy</h2>
-      <p>MaPera collects no personal data from anyone, including children under 13.</p>
+          <section id="not-collected">
+            <h2>2. Information We Do Not Collect</h2>
+            <p>MaPera does not collect, store on external servers, sell, rent, or share any of the following:</p>
+            <ul>
+              <li>Personal identifiers such as your name, email address, phone number, or physical address.</li>
+              <li>Financial records, bank credentials, card numbers, account balances, or transaction history.</li>
+              <li>Location data, contacts, calendar entries, photos, or microphone/camera input.</li>
+              <li>Device identifiers, IP addresses, advertising IDs, crash reports, or usage analytics.</li>
+              <li>Biometric templates such as fingerprint or face recognition data.</li>
+            </ul>
+            <p>
+              MaPera contains no third-party advertising networks, analytics SDKs, session recorders, or social media
+              tracking pixels.
+            </p>
+          </section>
 
-      <h2>9. Changes</h2>
-      <p>If I update this policy, I will post the new version here and update the effective date.</p>
+          <section id="local-storage">
+            <h2>3. How Your Data Is Stored Locally</h2>
+            <p>
+              Every record you enter in MaPera is stored exclusively inside your device&rsquo;s private application
+              storage. This includes accounts, starting balances, transactions, categories, budget caps, savings goals,
+              recurring dues, investment value snapshots, saved items, discount logs, and app preferences.
+            </p>
+            <ul>
+              <li>
+                <strong>Local database:</strong> Financial records are stored in a local SQLite database. On Android,
+                when App Lock is enabled, the database is encrypted using SQLCipher.
+              </li>
+              <li>
+                <strong>Local preferences:</strong> Non-ledger settings such as your selected theme (System, Light, or
+                Dark), onboarding/tour status, and PIN verification metadata are stored in local app storage.
+              </li>
+              <li>
+                <strong>Backup exclusions:</strong> The Android manifest sets <code>android:allowBackup="false"</code>,
+                <code>android:fullBackupContent="false"</code>, and <code>android:dataExtractionRules</code> to prevent
+                automatic cloud backups and device-to-device transfers of your app data.
+              </li>
+            </ul>
+          </section>
 
-      <h2>10. Contact</h2>
-      <p>
-        Questions? Email Gabriel Nasol at <a href="mailto:YOUR_EMAIL_HERE">YOUR_EMAIL_HERE</a>.
-      </p>
+          <section id="permissions">
+            <h2>4. Device Permissions &amp; System Features</h2>
+            <p>
+              MaPera requests only the minimum system capabilities required to operate on-device features. It does not
+              request access to the internet.
+            </p>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Capability</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Purpose</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>INTERNET</code> permission</td>
+                    <td class="status-ok">Not requested</td>
+                    <td>MaPera makes no network requests and connects to no backend servers.</td>
+                  </tr>
+                  <tr>
+                    <td>Biometric authentication</td>
+                    <td class="status-note">Optional</td>
+                    <td>
+                      Delegated to Android&rsquo;s native biometric prompt when you opt in to unlock MaPera. The app
+                      receives only a pass/fail result and never reads or stores biometric data.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Share sheet / <code>FileProvider</code></td>
+                    <td class="status-note">On action only</td>
+                    <td>
+                      Used solely when you tap Export to share a JSON backup or CSV file. Access is scoped strictly to
+                      a temporary <code>exports/</code> cache folder, and prior export files are deleted automatically
+                      on the next export.
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>External browser intent</td>
+                    <td class="status-note">On tap only</td>
+                    <td>
+                      Opens links you explicitly tap (such as this Privacy Policy or the optional PayPal.Me link) in
+                      your device&rsquo;s browser.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
 
-      <footer>Effective December 24, 2026</footer>
-    </main>
+          <section id="security">
+            <h2>5. Security Measures</h2>
+            <p>MaPera provides optional, on-device security controls to help protect your records:</p>
+            <ul>
+              <li>
+                <strong>PIN protection:</strong> Your raw 4-digit PIN is never stored. MaPera derives a salted
+                <code>PBKDF2-SHA256</code> verifier (210,000 iterations) and compares it in constant time.
+              </li>
+              <li>
+                <strong>Database encryption:</strong> When App Lock is enabled on Android, a separate key derived from
+                your PIN via <code>PBKDF2-SHA256</code> encrypts the local SQLite database with SQLCipher.
+              </li>
+              <li>
+                <strong>Auto-lock &amp; throttling:</strong> When App Lock is enabled, MaPera locks after leaving the
+                app beyond its short grace period and enforces increasing cooldown delays after repeated wrong PIN
+                attempts.
+              </li>
+              <li>
+                <strong>Encrypted backups:</strong> Optional backup encryption uses <code>AES-256-GCM</code> with a key
+                derived from your chosen passphrase via <code>PBKDF2-SHA256</code> (210,000 iterations).
+              </li>
+            </ul>
+            <p>
+              Because no data leaves your device and I do not hold your PIN or backup passphrases, I cannot reset a
+              forgotten PIN or recover an encrypted backup.
+            </p>
+          </section>
+
+          <section id="exports">
+            <h2>6. Backups &amp; Exports</h2>
+            <p>
+              You may export your ledger at any time as a JSON backup (unencrypted or passphrase-encrypted) or as a CSV
+              file for spreadsheets. When you choose to export, MaPera creates the file locally and hands it off
+              through your device&rsquo;s share sheet to whatever destination you select (for example, local Files or
+              your personal cloud drive).
+            </p>
+            <p>
+              Once a file leaves MaPera through the share sheet, its storage and privacy are governed by the app or
+              service you chose to save it with. Please store exported files and passphrases securely.
+            </p>
+          </section>
+
+          <section id="third-party">
+            <h2>7. External Links &amp; Optional Tips</h2>
+            <p>
+              MaPera includes an optional &ldquo;Buy me a coffee&rdquo; screen displaying static QR codes for MariBank
+              (QR Ph) and PayPal, along with an optional PayPal.Me link that opens in your device&rsquo;s browser.
+            </p>
+            <ul>
+              <li>Tips are strictly voluntary and do not unlock any app features, content, or subscriptions.</li>
+              <li>MaPera does not process payments, connect to banks, or receive your payment details.</li>
+              <li>
+                Any transaction you choose to make occurs outside MaPera and is governed by the privacy policy and
+                terms of PayPal, MariBank, or your banking provider.
+              </li>
+            </ul>
+          </section>
+
+          <section id="retention">
+            <h2>8. Data Retention &amp; Deletion</h2>
+            <p>
+              Your records remain on your device for as long as you keep them in MaPera. I do not retain any copy of
+              your data. You can delete your data at any time using any of the following methods:
+            </p>
+            <ol>
+              <li>Delete individual transactions, accounts, goals, or saved items directly inside MaPera.</li>
+              <li>
+                Erase all app data via <strong>Android Settings &rarr; Apps &rarr; MaPera &rarr; Storage &rarr; Clear
+                storage</strong>.
+              </li>
+              <li>Uninstall MaPera from your device.</li>
+            </ol>
+            <p>
+              Exported JSON or CSV files that you saved outside the app must be deleted separately from the folder or
+              service where you stored them.
+            </p>
+          </section>
+
+          <section id="children">
+            <h2>9. Children&rsquo;s Privacy</h2>
+            <p>
+              MaPera does not knowingly collect personal information from anyone, including children under the age of
+              13. Because the app operates offline without accounts or data collection, no children&rsquo;s personal data
+              is gathered or processed by the developer.
+            </p>
+          </section>
+
+          <section id="rights">
+            <h2>10. Your Privacy Rights</h2>
+            <p>
+              Depending on where you live, laws such as the Philippine Data Privacy Act of 2012 (Republic Act No.
+              10173), the EU General Data Protection Regulation (GDPR), and the California Consumer Privacy Act (CCPA)
+              grant rights to access, export, correct, or delete personal data.
+            </p>
+            <p>
+              Because MaPera stores all data solely on your device and I never collect or process it, you already
+              exercise full access, correction, portability (via JSON/CSV export), and deletion directly within the app
+              and your device settings.
+            </p>
+          </section>
+
+          <section id="changes">
+            <h2>11. Changes to This Privacy Policy</h2>
+            <p>
+              If I update MaPera in a way that affects how information is handled, I will publish the updated Privacy
+              Policy at this page and revise the Effective Date and Last Updated date at the top of this document.
+            </p>
+          </section>
+
+          <section id="contact">
+            <h2>12. Contact</h2>
+            <p>
+              If you have questions, feedback, or concerns about this Privacy Policy or MaPera&rsquo;s privacy
+              practices, you can reach the developer directly:
+            </p>
+            <div class="contact-box">
+              <p><strong>Developer:</strong> Gabriel Nasol</p>
+              <p><strong>Email:</strong> <a href="mailto:nasolgabrielr@gmail.com">nasolgabrielr@gmail.com</a></p>
+              <p><strong>Application:</strong> MaPera (<code>com.mapera.app</code>)</p>
+            </div>
+          </section>
+        </div>
+
+        <footer class="doc-footer">
+          <span>MaPera &middot; Offline personal finance</span>
+          <span>Effective December 24, 2026</span>
+        </footer>
+      </article>
+    </div>
+
+    <script>
+      (function () {
+        var fontLink = document.getElementById('gfonts');
+        if (fontLink) {
+          if (fontLink.sheet) fontLink.media = 'all';
+          else fontLink.addEventListener('load', function () { fontLink.media = 'all'; });
+        }
+        var printBtn = document.getElementById('print-btn');
+        if (printBtn) {
+          printBtn.addEventListener('click', function () { window.print(); });
+        }
+        var links = document.querySelectorAll('.toc-list a');
+        var sections = document.querySelectorAll('.prose section[id]');
+        if (!('IntersectionObserver' in window) || !links.length || !sections.length) return;
+
+        var linkMap = {};
+        links.forEach(function (link) {
+          var id = link.getAttribute('href').slice(1);
+          linkMap[id] = link;
+        });
+
+        function setActive(id) {
+          links.forEach(function (link) {
+            link.classList.remove('active');
+          });
+          if (linkMap[id]) linkMap[id].classList.add('active');
+        }
+
+        setActive(sections[0].id);
+
+        var observer = new IntersectionObserver(
+          function (entries) {
+            entries.forEach(function (entry) {
+              if (entry.isIntersecting) setActive(entry.target.id);
+            });
+          },
+          { rootMargin: '-20% 0px -65% 0px', threshold: 0 }
+        );
+
+        sections.forEach(function (section) {
+          observer.observe(section);
+        });
+      })();
+    </script>
   </body>
 </html>

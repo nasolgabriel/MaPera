@@ -1,4 +1,5 @@
 # stores/
 
-Pinia stores: wire repos → domain → reactive state.
-No formulas here or in components — computation belongs in `domain/`.
+Pinia stores (`ledger`, `lock`, `onboarding`, `theme`) that wire repositories and pure `domain/` functions into reactive UI state.
+
+Business formulas belong in `../domain/`, and raw SQL queries belong in `../db/repositories/`. See [Architecture](../../../../docs/architecture.md).

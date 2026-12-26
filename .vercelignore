@@ -1,0 +1,4 @@
+# Exclude internal engineering markdown docs and app workspaces from the public Privacy Policy deployment
+docs/*.md
+apps/
+backend/
