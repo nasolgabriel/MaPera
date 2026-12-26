@@ -46,8 +46,10 @@ export function createAccountsRepo(db: SqlDriver) {
       const rows = await db.query<Row>('SELECT * FROM accounts ORDER BY name');
       return rows.map(toAccount);
     },
-    async update(a: Account): Promise<void> {
-      await assertUniqueActiveName(db, a);
+    async update(a: Account, opts?: { skipUniqueCheck?: boolean }): Promise<void> {
+      if (!opts?.skipUniqueCheck) {
+        await assertUniqueActiveName(db, a);
+      }
       await db.run(
         `UPDATE accounts SET name = ?, type = ?, starting_balance = ?, essence_color = ?, archived = ?,
          credit_limit = ?, statement_day = ?, due_day = ?, points_rate = ? WHERE id = ?`,

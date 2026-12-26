@@ -17,33 +17,53 @@ export interface RecurringTemplate {
   interval_months: number | null;
 }
 
+const MAX_TEMPLATE_CACHE = 128;
+const templateCache = new Map<string, RecurringTemplate | null>();
+
+function cacheTemplate(json: string, value: RecurringTemplate | null): RecurringTemplate | null {
+  if (templateCache.size >= MAX_TEMPLATE_CACHE) {
+    const oldest = templateCache.keys().next().value;
+    if (oldest !== undefined) templateCache.delete(oldest);
+  }
+  const frozen = value === null ? null : Object.freeze(value);
+  templateCache.set(json, frozen);
+  return frozen;
+}
+
 export function parseRecurringTemplate(json: string): RecurringTemplate | null {
+  if (templateCache.has(json)) {
+    return templateCache.get(json) ?? null;
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(json);
   } catch {
-    return null;
+    return cacheTemplate(json, null);
   }
-  if (typeof raw !== 'object' || raw === null) return null;
+  if (typeof raw !== 'object' || raw === null) return cacheTemplate(json, null);
   const t = raw as Record<string, unknown>;
 
-  if (typeof t.amount !== 'number' || !Number.isInteger(t.amount) || t.amount < 0) return null;
-  if (t.kind !== 'expense' && t.kind !== 'income' && t.kind !== 'transfer') return null;
-  if (typeof t.account_id !== 'string') return null;
+  if (typeof t.amount !== 'number' || !Number.isInteger(t.amount) || t.amount < 0) {
+    return cacheTemplate(json, null);
+  }
+  if (t.kind !== 'expense' && t.kind !== 'income' && t.kind !== 'transfer') {
+    return cacheTemplate(json, null);
+  }
+  if (typeof t.account_id !== 'string') return cacheTemplate(json, null);
 
   const to_account_id = nullableString(t.to_account_id);
-  if (to_account_id === INVALID) return null;
+  if (to_account_id === INVALID) return cacheTemplate(json, null);
   const category_id = nullableString(t.category_id);
-  if (category_id === INVALID) return null;
+  if (category_id === INVALID) return cacheTemplate(json, null);
   const note = nullableString(t.note);
-  if (note === INVALID) return null;
+  if (note === INVALID) return cacheTemplate(json, null);
 
   const total_payments = nullablePositiveInt(t.total_payments);
-  if (total_payments === INVALID) return null;
+  if (total_payments === INVALID) return cacheTemplate(json, null);
   const interval_months = nullablePositiveInt(t.interval_months);
-  if (interval_months === INVALID) return null;
+  if (interval_months === INVALID) return cacheTemplate(json, null);
 
-  return {
+  return cacheTemplate(json, {
     amount: t.amount,
     kind: t.kind,
     account_id: t.account_id,
@@ -52,7 +72,7 @@ export function parseRecurringTemplate(json: string): RecurringTemplate | null {
     note,
     total_payments,
     interval_months,
-  };
+  });
 }
 
 const INVALID = Symbol('invalid');

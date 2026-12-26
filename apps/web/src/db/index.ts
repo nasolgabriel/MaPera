@@ -1,17 +1,19 @@
 import { Capacitor } from '@capacitor/core';
-import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 import { changeDbSecret, createCapacitorDriver, encryptionSupported } from './drivers/capacitorDriver';
 import { clearParkedDbKey, isDbEncrypted, markDbEncrypted, readParkedDbKey } from '../lock/lockSettings';
 import { isDemoSeed } from '../onboarding/onboardingSettings';
 import type { SqlDriver } from './driver';
 import { createAccountsRepo } from './repositories/accountsRepo';
-import { seedStarterDefaults } from './starterSeed';
 
 let dbPromise: Promise<SqlDriver> | null = null;
 let dbKey: string | null = null;
 
 export function setDbKey(key: string | null): void {
   dbKey = key;
+}
+
+export function getDbKey(): string | null {
+  return dbKey;
 }
 
 export function hasDbKey(): boolean {
@@ -67,6 +69,7 @@ async function init(): Promise<SqlDriver> {
     const { applyDemoSeed } = await import('./seed');
     await applyDemoSeed(db, accounts.length === 0);
   } else if (accounts.length === 0) {
+    const { seedStarterDefaults } = await import('./starterSeed');
     await seedStarterDefaults(db);
   }
   return db;
@@ -74,7 +77,10 @@ async function init(): Promise<SqlDriver> {
 
 async function initWebStoreIfNeeded(): Promise<void> {
   if (import.meta.env.MODE === 'android' || Capacitor.getPlatform() !== 'web') return;
-  const { defineCustomElements } = await import('jeep-sqlite/loader');
+  const [{ defineCustomElements }, { CapacitorSQLite, SQLiteConnection }] = await Promise.all([
+    import('jeep-sqlite/loader'),
+    import('@capacitor-community/sqlite'),
+  ]);
   defineCustomElements(window);
   if (!document.querySelector('jeep-sqlite')) {
     document.body.appendChild(document.createElement('jeep-sqlite'));

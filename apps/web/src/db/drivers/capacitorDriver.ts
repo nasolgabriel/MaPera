@@ -1,9 +1,11 @@
 import { Capacitor } from '@capacitor/core';
-import { CapacitorSQLite, SQLiteConnection } from '@capacitor-community/sqlite';
 import type { SqlDriver } from '../driver';
-import { CREATE_TABLES_SQL, SCHEMA_VERSION } from '../schema';
+import { runMigrations } from '../migrations';
+import { CREATE_TABLES_SQL } from '../schema';
 
 const DB_NAME = 'mapera';
+// Keep CapacitorSQLite's internal connection version at 1; driver-agnostic upgrades run via runMigrations().
+const PLUGIN_CONN_VERSION = 1;
 
 export interface DbSecret {
   key: string | null;
@@ -15,6 +17,7 @@ export function encryptionSupported(): boolean {
 }
 
 export async function createCapacitorDriver(secret: DbSecret | null = null): Promise<SqlDriver> {
+  const { CapacitorSQLite, SQLiteConnection } = await import('@capacitor-community/sqlite');
   const sqlite = new SQLiteConnection(CapacitorSQLite);
   const encrypted = secret !== null && encryptionSupported();
 
@@ -32,13 +35,13 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
     await sqlite.closeConnection(DB_NAME, false);
   }
 
-  const db = await sqlite.createConnection(DB_NAME, encrypted, mode, SCHEMA_VERSION, false);
+  const db = await sqlite.createConnection(DB_NAME, encrypted, mode, PLUGIN_CONN_VERSION, false);
   await db.open();
   await db.execute(CREATE_TABLES_SQL);
 
   let inTx = false;
 
-  return {
+  const driver: SqlDriver = {
     async run(sql: string, params: unknown[] = []) {
       await db.run(sql, params as unknown[], !inTx);
     },
@@ -56,8 +59,7 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
       } catch (err) {
         try {
           await db.rollbackTransaction();
-        } catch {
-        }
+        } catch {}
         throw err;
       } finally {
         inTx = false;
@@ -68,10 +70,14 @@ export async function createCapacitorDriver(secret: DbSecret | null = null): Pro
       await sqlite.closeConnection(DB_NAME, false);
     },
   };
+
+  await runMigrations(driver);
+  return driver;
 }
 
 export async function changeDbSecret(oldKey: string, newKey: string): Promise<void> {
   if (!encryptionSupported()) return;
+  const { CapacitorSQLite, SQLiteConnection } = await import('@capacitor-community/sqlite');
   const sqlite = new SQLiteConnection(CapacitorSQLite);
   await sqlite.changeEncryptionSecret(newKey, oldKey);
 }

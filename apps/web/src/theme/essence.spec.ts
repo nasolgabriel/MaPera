@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { essenceColors } from './tokens'
-import { essenceFor, essenceInk, essenceShades, essenceVars } from './essence'
+import {
+  ESSENCE_CACHE_MAX,
+  essenceCacheSize,
+  essenceFor,
+  essenceInk,
+  essenceShades,
+  essenceVars,
+} from './essence'
 
 const SPEC_RED_LADDER = ['#B3282D', '#CF5A5E', '#E59A9C', '#F6DCDD']
 const TOLERANCE = 6
@@ -94,6 +101,14 @@ describe('essence shade derivation (§5)', () => {
       '--e2': ladder[2],
       '--e3': ladder[3],
     })
+  })
+
+  it('bounds the shade memoization cache to ESSENCE_CACHE_MAX entries', () => {
+    for (let i = 0; i < ESSENCE_CACHE_MAX + 32; i += 1) {
+      const hex = `#${i.toString(16).padStart(6, '0')}`
+      expect(essenceShades(hex)).toHaveLength(4)
+    }
+    expect(essenceCacheSize()).toBeLessThanOrEqual(ESSENCE_CACHE_MAX)
   })
 })
 

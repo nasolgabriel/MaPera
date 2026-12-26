@@ -54,6 +54,7 @@ function oklabToRgb(lab: [number, number, number]): [number, number, number] {
   ]
 }
 
+export const ESSENCE_CACHE_MAX = 64
 const cache = new Map<string, EssenceLadder>()
 
 function derive(color: string): EssenceLadder {
@@ -64,11 +65,23 @@ function derive(color: string): EssenceLadder {
   return [base, steps[0]!, steps[1]!, steps[2]!]
 }
 
+export function essenceCacheSize(): number {
+  return cache.size
+}
+
 export function essenceShades(color: string): EssenceLadder {
   const key = color.trim().toUpperCase()
   const hit = cache.get(key)
-  if (hit !== undefined) return hit
+  if (hit !== undefined) {
+    cache.delete(key)
+    cache.set(key, hit)
+    return hit
+  }
   const ladder = derive(color)
+  if (cache.size >= ESSENCE_CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    if (oldest !== undefined) cache.delete(oldest)
+  }
   cache.set(key, ladder)
   return ladder
 }

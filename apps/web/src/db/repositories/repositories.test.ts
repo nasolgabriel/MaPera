@@ -8,7 +8,6 @@ import { createBudgetsRepo } from './budgetsRepo';
 import { createGoalsRepo } from './goalsRepo';
 import { createRecurringRepo } from './recurringRepo';
 import { createSavedItemsRepo } from './savedItemsRepo';
-import { createSavingPeriodsRepo } from './savingPeriodsRepo';
 import { createSplitPresetsRepo } from './splitPresetsRepo';
 import { createInvestmentValuesRepo } from './investmentValuesRepo';
 import { createDiscountLogsRepo } from './discountLogsRepo';
@@ -193,19 +192,6 @@ describe('savedItemsRepo', () => {
   });
 });
 
-describe('savingPeriodsRepo', () => {
-  it('round-trips create/get/update/delete keyed by period', async () => {
-    const repo = createSavingPeriodsRepo(db);
-    await repo.create({ period: '2026-W28', saved_amount: 200000, income_amount: 2000000, rate: 10, streak_counted: false });
-    expect(await repo.getByPeriod('2026-W28')).toMatchObject({ saved_amount: 200000, streak_counted: false });
-    await repo.update({ period: '2026-W28', saved_amount: 200000, income_amount: 2000000, rate: 10, streak_counted: true });
-    expect(await repo.getByPeriod('2026-W28')).toMatchObject({ streak_counted: true });
-    expect(await repo.list()).toHaveLength(1);
-    await repo.remove('2026-W28');
-    expect(await repo.getByPeriod('2026-W28')).toBeNull();
-  });
-});
-
 describe('splitPresetsRepo', () => {
   it('round-trips create/get/update/delete', async () => {
     const repo = createSplitPresetsRepo(db);
@@ -271,14 +257,35 @@ describe('discountLogsRepo', () => {
     const repo = createDiscountLogsRepo(db);
     await repo.create({ id: 'd1', transaction_id: 't1', base_amount: 1500 });
     expect(await repo.getById('d1')).toMatchObject({ transaction_id: 't1', base_amount: 1500 });
+    expect(await repo.getByTransactionId('t1')).toMatchObject({ id: 'd1', base_amount: 1500 });
     expect(await repo.list()).toHaveLength(1);
-    await repo.remove('d1');
+    await repo.removeByTransactionId('t1');
     expect(await repo.getById('d1')).toBeNull();
+    await expect(repo.create({ id: 'd-orphan', transaction_id: 'missing-txn', base_amount: 1000 })).rejects.toThrow();
   });
 });
 
 describe('sweepsRepo', () => {
+  async function seedSweepParentTransactions(): Promise<void> {
+    await createAccountsRepo(db).create({
+      id: 'acc-cash', name: 'Cash', type: 'cash', starting_balance: 0, essence_color: '#1E3A6E',
+      archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+    });
+    const txns = createTransactionsRepo(db);
+    await txns.create({
+      id: 'txn-income-1', amount: 50000, kind: 'income', account_id: 'acc-cash', to_account_id: null,
+      category_id: null, date: '2026-06-30', note: null,
+      discount_rule_id: null, recurring_id: null, saved_item_id: null,
+    });
+    await txns.create({
+      id: 'txn-expense-1', amount: 10000, kind: 'expense', account_id: 'acc-cash', to_account_id: null,
+      category_id: null, date: '2026-06-30', note: null,
+      discount_rule_id: null, recurring_id: null, saved_item_id: null,
+    });
+  }
+
   it('round-trips create/get/list/delete keyed by month', async () => {
+    await seedSweepParentTransactions();
     const repo = createSweepsRepo(db);
     await repo.create({ id: 'sw1', month: '2026-06', transaction_id: 'txn-income-1' });
     expect(await repo.getByMonth('2026-06')).toMatchObject({ id: 'sw1', transaction_id: 'txn-income-1' });
@@ -289,6 +296,7 @@ describe('sweepsRepo', () => {
   });
 
   it('refuses a second sweep of the same month', async () => {
+    await seedSweepParentTransactions();
     const repo = createSweepsRepo(db);
     await repo.create({ id: 'sw1', month: '2026-06', transaction_id: 'txn-income-1' });
     await expect(repo.create({ id: 'sw2', month: '2026-06', transaction_id: 'txn-expense-1' })).rejects.toThrow();

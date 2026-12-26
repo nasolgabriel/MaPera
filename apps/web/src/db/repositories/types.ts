@@ -77,14 +77,6 @@ export interface SplitPreset {
   buckets: string;
 }
 
-export interface SavingPeriod {
-  period: string;
-  saved_amount: number;
-  income_amount: number;
-  rate: number | null;
-  streak_counted: boolean;
-}
-
 export interface InvestmentValue {
   id: string;
   account_id: string;

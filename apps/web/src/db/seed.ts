@@ -51,13 +51,13 @@ export async function seed(db: SqlDriver): Promise<void> {
   await seedSavedItems(db);
 }
 
-export async function seedBudgets(db: SqlDriver): Promise<void> {
+async function seedBudgets(db: SqlDriver): Promise<void> {
   const budgets = createBudgetsRepo(db);
   await budgets.create({ id: 'bud-food', category_id: 'cat-food', month: '2026-07', cap_amount: 1000000 });
   await budgets.create({ id: 'bud-transport', category_id: 'cat-transport', month: '2026-07', cap_amount: 500000 });
 }
 
-export async function seedDailySpend(db: SqlDriver): Promise<void> {
+async function seedDailySpend(db: SqlDriver): Promise<void> {
   const categories = createCategoriesRepo(db);
   if ((await categories.getById('cat-shopping')) === null) {
     await categories.create({ id: 'cat-shopping', name: 'Shopping', icon: 'bag', kind: 'expense', sort_order: 2 });
@@ -86,7 +86,7 @@ export async function seedDailySpend(db: SqlDriver): Promise<void> {
   }
 }
 
-export async function seedSavings(db: SqlDriver): Promise<void> {
+async function seedSavings(db: SqlDriver): Promise<void> {
   const accounts = createAccountsRepo(db);
   if ((await accounts.getById('acc-maya')) === null) {
     await accounts.create({
@@ -119,7 +119,7 @@ export async function seedSavings(db: SqlDriver): Promise<void> {
   }
 }
 
-export async function seedRecurring(db: SqlDriver): Promise<void> {
+async function seedRecurring(db: SqlDriver): Promise<void> {
   const tmpl = (t: RecurringTemplate): string => JSON.stringify(t);
   const base = { to_account_id: null, category_id: null, total_payments: null, interval_months: null } as const;
 
@@ -150,7 +150,7 @@ export async function seedRecurring(db: SqlDriver): Promise<void> {
   });
 }
 
-export async function seedHistory(db: SqlDriver): Promise<void> {
+async function seedHistory(db: SqlDriver): Promise<void> {
   const transactions = createTransactionsRepo(db);
   const months: Array<{ m: string; save: number; food: number; transport: number }> = [
     { m: '2026-02', save: 150000, food: 700000, transport: 500000 },
@@ -175,7 +175,7 @@ export async function seedHistory(db: SqlDriver): Promise<void> {
   }
 }
 
-export async function seedInvestments(db: SqlDriver): Promise<void> {
+async function seedInvestments(db: SqlDriver): Promise<void> {
   const accounts = createAccountsRepo(db);
   if ((await accounts.getById('acc-mp2')) === null) return;
 
@@ -192,7 +192,7 @@ export async function seedInvestments(db: SqlDriver): Promise<void> {
   }
 }
 
-export async function seedCreditCard(db: SqlDriver): Promise<void> {
+async function seedCreditCard(db: SqlDriver): Promise<void> {
   const accounts = createAccountsRepo(db);
   if ((await accounts.getById('acc-rcbc')) !== null) return;
   await accounts.create({
@@ -226,7 +226,7 @@ export async function seedCreditCard(db: SqlDriver): Promise<void> {
   });
 }
 
-export async function seedSplitPresets(db: SqlDriver): Promise<void> {
+async function seedSplitPresets(db: SqlDriver): Promise<void> {
   const buckets: SplitBucket[] = [
     { target: { type: 'budget', category_id: 'cat-food' }, mode: 'percent', value: 5000 },
     { target: { type: 'budget', category_id: 'cat-transport' }, mode: 'percent', value: 2500 },
@@ -239,7 +239,7 @@ export async function seedSplitPresets(db: SqlDriver): Promise<void> {
   });
 }
 
-export async function seedSavedItems(db: SqlDriver): Promise<void> {
+async function seedSavedItems(db: SqlDriver): Promise<void> {
   const items = createSavedItemsRepo(db);
   await items.create({
     id: 'si-sardines', name: 'Ligo Sardines', description: '155g easy-open',
