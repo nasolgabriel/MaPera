@@ -14,7 +14,7 @@ import { ACCOUNT_TYPE_LABEL, accountInitials } from '../utils/accountDisplay';
 import { formatMonthShortYear, ordinal } from '../utils/dateFormat';
 import {
   formatMilestone,
-  formatPesoSpaced as pesoWhole,
+  formatPesoSpaced,
   formatPesoTrimmed as balanceText,
   formatWholePesos,
 } from '../utils/money';
@@ -32,13 +32,13 @@ function returnsLabel(inv: InvestView): { text: string; tone: 'good' | 'bad' } |
   const up = inv.returns >= 0;
   const pct = inv.returnPct;
   const pctText = pct === null ? '' : ` · ${pct.toFixed(pct % 1 === 0 ? 0 : 1)}%`;
-  return { text: `${up ? '▲' : '▼'} ${pesoWhole(Math.abs(inv.returns))}${pctText}`, tone: up ? 'good' : 'bad' };
+  return { text: `${up ? '▲' : '▼'} ${formatPesoSpaced(Math.abs(inv.returns))}${pctText}`, tone: up ? 'good' : 'bad' };
 }
 
 function growthLabel(inv: InvestView): string | null {
   if (inv.periodGrowth === null) return null;
   const sign = inv.periodGrowth >= 0 ? '+' : '−';
-  return `${sign}${pesoWhole(Math.abs(inv.periodGrowth))} this month`;
+  return `${sign}${formatPesoSpaced(Math.abs(inv.periodGrowth))} this month`;
 }
 
 const savingsRows = computed(() =>
@@ -71,7 +71,7 @@ const goalRows = computed(() =>
     return {
       goal: g,
       fraction: goalFraction(g),
-      toGoLabel: pesoWhole(goalToGo(g)),
+      toGoLabel: formatPesoSpaced(goalToGo(g)),
       estLabel: proj === null ? '—' : formatMonthShortYear(proj),
     };
   }),
@@ -155,7 +155,7 @@ onMounted(() => store.ensureLoaded());
 
     <section class="hero" data-tour-id="savings-hero">
       <span class="hero-label">Your total saved</span>
-      <span class="hero-amount amount">{{ pesoWhole(store.totalSavedAmount) }}</span>
+      <span class="hero-amount amount">{{ formatPesoSpaced(store.totalSavedAmount) }}</span>
       <button type="button" class="hero-growth" aria-label="Growth rewards" @click="router.push('/growth')">
         <span>{{ growthLine }}</span>
         <span class="hero-growth-cta">

@@ -5,7 +5,7 @@ import BackButton from '../components/BackButton.vue';
 import { useReveal } from '../composables/useReveal';
 import SweepSheet from '../components/SweepSheet.vue';
 import { formatMonthLong as monthName } from '../utils/dateFormat';
-import { formatMilestone as milestoneLabel, formatPesoCompact as pesoWhole } from '../utils/money';
+import { formatMilestone as milestoneLabel, formatPesoCompact } from '../utils/money';
 import type { MilestoneRow } from '../domain/gamification';
 
 const store = useLedgerStore();
@@ -34,7 +34,7 @@ function milestoneMeta(row: MilestoneRow): string {
     if (row.monthsTaken === 0) return 'Reached in first month';
     return `Took ${row.monthsTaken} ${row.monthsTaken === 1 ? 'month' : 'months'}`;
   }
-  if (row.next && row.toGo !== null) return `${pesoWhole(row.toGo)} to go`;
+  if (row.next && row.toGo !== null) return `${formatPesoCompact(row.toGo)} to go`;
   return 'Locked';
 }
 
@@ -77,7 +77,7 @@ onMounted(() => store.ensureLoaded());
             class="bar"
             :class="{ current: w.current, swept: w.swept }"
             :style="{ '--stagger': `${i * 35}ms` }"
-            :title="`${w.week} · ${pesoWhole(w.sNet)} saved${w.swept ? ' · swept ×2' : ''}`"
+            :title="`${w.week} · ${formatPesoCompact(w.sNet)} saved${w.swept ? ' · swept ×2' : ''}`"
           >
             <span v-if="w.swept" class="bar-badge mono">×2</span>
           </div>
@@ -102,7 +102,7 @@ onMounted(() => store.ensureLoaded());
       <div class="sweep-text">
         <strong>
           {{ monthName(store.underBudgetSweep.month) }} ended
-          {{ pesoWhole(store.underBudgetSweep.leftover) }} under budget.
+          {{ formatPesoCompact(store.underBudgetSweep.leftover) }} under budget.
         </strong>
         <span class="sweep-sub">Sweep counts ×2 toward streak</span>
       </div>

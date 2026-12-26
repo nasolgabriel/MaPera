@@ -1153,6 +1153,41 @@ describe('restoreTransaction', () => {
     expect(store.remainingBudget).toBe(initialBudget - 25000);
     expect(store.accountBalances.get(cashId)).toBe(initialCash - 25000);
   });
+
+  it('deletes a discounted-fare transaction cleanly under foreign-key constraints and restores its discount log on undo', async () => {
+    const store = useLedgerStore();
+    await store.load();
+    const baselineSaved = store.discountSavedThisYear;
+    const baselineLogCount = store.discountLogs.length;
+
+    const fareTxn = await store.logDiscountedFare({
+      ruleId: 'fare-jeepney-student',
+      baseCentavos: 1500,
+      discountedCentavos: 1200,
+      accountId: 'acc-cash',
+      categoryId: 'cat-transport',
+      date: '2026-07-14',
+      note: 'Jeepney fare',
+    });
+
+    expect(store.discountLogs).toHaveLength(baselineLogCount + 1);
+    expect(store.discountSavedThisYear).toBe(baselineSaved + 300);
+
+    await store.deleteTransaction(fareTxn.id);
+    expect(store.transactions.some((t) => t.id === fareTxn.id)).toBe(false);
+    expect(store.discountLogs).toHaveLength(baselineLogCount);
+    expect(store.discountSavedThisYear).toBe(baselineSaved);
+    expect(await createDiscountLogsRepo(dbRef.current!).getByTransactionId(fareTxn.id)).toBeNull();
+
+    await store.restoreTransaction(fareTxn);
+    expect(store.transactions.some((t) => t.id === fareTxn.id)).toBe(true);
+    expect(store.discountLogs).toHaveLength(baselineLogCount + 1);
+    expect(store.discountSavedThisYear).toBe(baselineSaved + 300);
+    expect(await createDiscountLogsRepo(dbRef.current!).getByTransactionId(fareTxn.id)).toMatchObject({
+      transaction_id: fareTxn.id,
+      base_amount: 1500,
+    });
+  });
 });
 
 describe('M7 store regressions (BUG-004, BUG-018, BUG-020, BUG-021, BUG-022)', () => {
@@ -1426,5 +1461,89 @@ describe('Phase 1 Batch 2 store guards (BUG-06, BUG-07)', () => {
     await expect(store.restoreBackup(payload)).resolves.toBeUndefined();
     expect(store.accounts).toHaveLength(3);
     expect(store.accounts.some((a) => a.id === 'acc-legacy-dup' && !a.archived)).toBe(true);
+  });
+
+  it('saveAccountsBatch atomically upserts/archives wallets and rejects invalid batches without partial writes', async () => {
+    const store = useLedgerStore();
+    await store.load();
+
+    await store.saveAccountsBatch(
+      [
+        {
+          id: 'acc-gcash',
+          name: 'GCash',
+          type: 'ewallet',
+          starting_balance: 50000,
+          essence_color: '#1E3A6E',
+          archived: false,
+          credit_limit: null,
+          statement_day: null,
+          due_day: null,
+          points_rate: null,
+        },
+        {
+          id: 'acc-maya',
+          name: 'Maya',
+          type: 'ewallet',
+          starting_balance: 25000,
+          essence_color: '#0D7A3F',
+          archived: false,
+          credit_limit: null,
+          statement_day: null,
+          due_day: null,
+          points_rate: null,
+        },
+      ],
+      ['acc-cash'],
+    );
+
+    expect(store.accounts.find((a) => a.id === 'acc-cash')?.archived).toBe(true);
+    expect(store.accounts.some((a) => a.id === 'acc-gcash' && !a.archived)).toBe(true);
+    expect(store.accounts.some((a) => a.id === 'acc-maya' && !a.archived)).toBe(true);
+
+    await expect(
+      store.saveAccountsBatch([
+        {
+          id: 'acc-dup-batch',
+          name: '  gcash ',
+          type: 'ewallet',
+          starting_balance: 0,
+          essence_color: '#1E3A6E',
+          archived: false,
+          credit_limit: null,
+          statement_day: null,
+          due_day: null,
+          points_rate: null,
+        },
+      ]),
+    ).rejects.toThrow(DUPLICATE_ACCOUNT_ERROR);
+    expect(await createAccountsRepo(dbRef.current!).getById('acc-dup-batch')).toBeNull();
+  });
+
+  it('setCapsBatch atomically creates, updates, and removes caps in one transaction and deduplicates legacy backup caps', async () => {
+    const store = useLedgerStore();
+    store.month = MONTH;
+    await store.load();
+
+    // seed() has bud-food (1000000), bud-transport (500000), and cat-salary (uncapped)
+    await store.setCapsBatch([
+      { categoryId: 'cat-food', capCentavos: 0 },
+      { categoryId: 'cat-transport', capCentavos: 700000 },
+      { categoryId: 'cat-salary', capCentavos: 200000 },
+    ]);
+
+    expect(store.capsByCategory.has('cat-food')).toBe(false);
+    expect(store.capsByCategory.get('cat-transport')).toBe(700000);
+    expect(store.capsByCategory.get('cat-salary')).toBe(200000);
+
+    const payload = JSON.parse(await store.exportBackupJson('2026-07-21T08:00:00.000Z'));
+    payload.tables.budgets.push({
+      id: 'bud-legacy-dup',
+      category_id: 'cat-transport',
+      month: MONTH,
+      cap_amount: 850000,
+    });
+    await expect(store.restoreBackup(payload)).resolves.toBeUndefined();
+    expect(store.capsByCategory.get('cat-transport')).toBe(850000);
   });
 });

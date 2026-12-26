@@ -7,6 +7,8 @@ import { matchSavedItems, suggestedPrice } from '../domain/savedItems';
 import { ACCOUNT_TYPE_LABEL } from '../utils/accountDisplay';
 import { formatDisplayDate } from '../utils/dateFormat';
 import { formatPesoCurrency } from '../utils/money';
+import { parseMoneyToCentavos } from '../utils/moneyInput';
+import AmountKeypad from '../components/AmountKeypad.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import DatePickerSheet from '../components/DatePickerSheet.vue';
 import PaydaySplitSheet from '../components/PaydaySplitSheet.vue';
@@ -47,11 +49,7 @@ function dismissNoteFocus(): void {
 }
 
 function centavosFromInput(raw: string): number {
-  if (!raw || raw === '.') return 0;
-  const [whole = '0', dec = ''] = raw.split('.');
-  const w = parseInt(whole || '0', 10);
-  const d = parseInt((dec + '00').slice(0, 2), 10);
-  return (Number.isNaN(w) ? 0 : w) * 100 + (Number.isNaN(d) ? 0 : d);
+  return parseMoneyToCentavos(raw) ?? 0;
 }
 
 function inputFromCentavos(c: number): string {
@@ -359,9 +357,7 @@ onMounted(async () => {
               @click="activePicker = 'from'"
             >
               <span class="trigger-text">{{ accountLabel(accountId) }}</span>
-              <svg class="trigger-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
+              <CategoryIcon name="chevron-down" :size="14" :stroke-width="2" class="trigger-chevron" />
             </button>
           </div>
           <div class="detail-row">
@@ -373,9 +369,7 @@ onMounted(async () => {
               @click="activePicker = 'to'"
             >
               <span class="trigger-text">{{ accountLabel(toAccountId) }}</span>
-              <svg class="trigger-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
+              <CategoryIcon name="chevron-down" :size="14" :stroke-width="2" class="trigger-chevron" />
             </button>
           </div>
         </div>
@@ -396,9 +390,7 @@ onMounted(async () => {
                 @click="activePicker = 'account'"
               >
                 <span class="trigger-text">{{ accountLabel(accountId) }}</span>
-                <svg class="trigger-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m6 9 6 6 6-6" />
-                </svg>
+                <CategoryIcon name="chevron-down" :size="14" :stroke-width="2" class="trigger-chevron" />
               </button>
             </div>
             <div class="meta-cell">
@@ -458,12 +450,7 @@ onMounted(async () => {
     </div>
 
     <div class="sheet-dock">
-      <div v-if="!noteFocused" class="keypad">
-        <button v-for="d in ['1','2','3','4','5','6','7','8','9']" :key="d" type="button" class="key" @click="tapKey(d)">{{ d }}</button>
-        <button type="button" class="key key-muted" aria-label="Decimal point" @click="tapKey('.')">.</button>
-        <button type="button" class="key" @click="tapKey('0')">0</button>
-        <button type="button" class="key key-muted" aria-label="Backspace" @click="backspace">⌫</button>
-      </div>
+      <AmountKeypad v-if="!noteFocused" @key="tapKey" @backspace="backspace" />
 
       <div class="sheet-actions">
         <button
@@ -865,37 +852,6 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   gap: 8px;
-}
-
-.keypad {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: clamp(6px, 1dvh, 10px);
-}
-
-.key {
-  height: clamp(44px, 6dvh, 54px);
-  min-height: 44px;
-  border-radius: var(--radius-tile);
-  background: var(--surface-card);
-  box-shadow: var(--shadow-card);
-  border: var(--key-border);
-  color: var(--color-text);
-  font-family: 'Spline Sans Mono', monospace;
-  font-variant-numeric: tabular-nums;
-  font-size: clamp(20px, 2.7dvh, 24px);
-  font-weight: 600;
-  transition: transform var(--dur-press) var(--ease-standard), background-color 120ms ease;
-}
-
-.key:active {
-  transform: scale(0.96);
-  background: var(--surface-subtle);
-}
-
-.key-muted {
-  background: var(--surface-subtle);
-  color: var(--color-textDim);
 }
 
 .saving-empty {

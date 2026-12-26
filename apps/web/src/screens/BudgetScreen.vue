@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
 import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
+import { useSwipeReveal } from '../composables/useSwipeReveal';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import DonutChart from '../components/DonutChart.vue';
 import DuesCard from '../components/DuesCard.vue';
-import DuesSheet from '../components/DuesSheet.vue';
-import MonthBanner from '../components/MonthBanner.vue';
 import SpendGraph from '../components/SpendGraph.vue';
+import TransactionRow, { type TransactionRowItem } from '../components/TransactionRow.vue';
+
+const loadDuesSheet = () => import('../components/DuesSheet.vue');
+const loadMonthBanner = () => import('../components/MonthBanner.vue');
+const DuesSheet = defineAsyncComponent(loadDuesSheet);
+const MonthBanner = defineAsyncComponent(loadMonthBanner);
 import { hasFailingCheck } from '../domain/credit';
 import { monthOf, shiftMonth as shiftYearMonth } from '../domain/dates';
 import { essenceVars } from '../theme/essence';
@@ -18,7 +23,7 @@ import { ACCOUNT_TYPE_SHORT } from '../utils/accountDisplay';
 import { formatMonthLongYear, formatShortDate } from '../utils/dateFormat';
 import {
   formatPesoShort,
-  formatPesoSpaced as pesoWhole,
+  formatPesoSpaced,
   formatPesoTrimmed,
   formatPesos2Dec,
 } from '../utils/money';
@@ -107,7 +112,7 @@ const donutSlices = computed<DonutSlice[]>(() =>
     key: s.category_id ?? UNCAT_KEY,
     fraction: s.fraction,
     color: sliceColor(s.category_id, i),
-    label: `${sliceName(s.category_id)} ${pesoWhole(s.amount)}`,
+    label: `${sliceName(s.category_id)} ${formatPesoSpaced(s.amount)}`,
   })),
 );
 
@@ -221,13 +226,14 @@ const filterLabel = computed(() => {
 const visibleTxns = computed<Transaction[]>(() => {
   const f = filter.value;
   if (f === null) return store.monthRecent;
-  if (f.kind === 'day') return store.transactions.filter((t) => t.date === f.date);
-  return store.transactions.filter(
-    (t) => t.kind === 'expense' && t.category_id === f.id && monthOf(t.date) === store.month,
-  );
+  if (f.kind === 'day') {
+    const pool = monthOf(f.date) === store.month ? store.monthTransactions : store.transactions;
+    return pool.filter((t) => t.date === f.date);
+  }
+  return store.monthTransactions.filter((t) => t.kind === 'expense' && t.category_id === f.id);
 });
 
-const txnRows = computed(() =>
+const txnRows = computed<TransactionRowItem[]>(() =>
   visibleTxns.value.map((t) => ({
     id: t.id,
     kind: t.kind,
@@ -239,14 +245,16 @@ const txnRows = computed(() =>
   })),
 );
 
-const REVEAL = 88;
-const openId = ref<string | null>(null);
-const dragId = ref<string | null>(null);
-const dragDx = ref(0);
-let startX = 0;
-let startY = 0;
-let axisLocked: 'none' | 'x' | 'y' = 'none';
-let dragged = false;
+const {
+  openId,
+  dragId,
+  rowOffset,
+  onRowPointerDown,
+  onRowPointerMove,
+  onRowPointerUp,
+  resetRowDrag,
+  consumeRowClick,
+} = useSwipeReveal(88);
 
 const undoTxn = ref<Transaction | null>(null);
 let undoTimer: number | undefined;
@@ -275,64 +283,10 @@ watch(bannerOpen, (open) => {
   else unbindBannerListeners();
 });
 
-function rowOffset(id: string): number {
-  const base = openId.value === id ? -REVEAL : 0;
-  const dx = dragId.value === id ? dragDx.value : 0;
-  return Math.max(-REVEAL, Math.min(0, base + dx));
-}
-
-function onRowPointerDown(e: PointerEvent, id: string): void {
-  dragId.value = id;
-  dragDx.value = 0;
-  startX = e.clientX;
-  startY = e.clientY;
-  axisLocked = 'none';
-  dragged = false;
-}
-
-function onRowPointerMove(e: PointerEvent): void {
-  if (dragId.value === null || axisLocked === 'y') return;
-  const dx = e.clientX - startX;
-  const dy = e.clientY - startY;
-  if (axisLocked === 'none') {
-    if (Math.abs(dy) > 8 && Math.abs(dy) >= Math.abs(dx)) {
-      axisLocked = 'y';
-      dragId.value = null;
-      dragDx.value = 0;
-      return;
-    }
-    if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-      axisLocked = 'x';
-      dragged = true;
-      (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
-    } else {
-      return;
-    }
-  }
-  dragDx.value = dx;
-}
-
-function resetRowDrag(): void {
-  dragId.value = null;
-  dragDx.value = 0;
-  axisLocked = 'none';
-}
-
-function onRowPointerUp(id: string): void {
-  if (dragId.value === null) return;
-  if (axisLocked === 'x') {
-    openId.value = rowOffset(id) < -REVEAL / 2 ? id : null;
-  }
-  resetRowDrag();
-}
-
 function onRowClick(id: string): void {
-  if (dragged) return;
-  if (openId.value !== null) {
-    openId.value = null;
-    return;
-  }
-  void router.push({ path: '/log', query: { txn: id } });
+  consumeRowClick(() => {
+    void router.push({ path: '/log', query: { txn: id } });
+  });
 }
 
 async function remove(id: string): Promise<void> {
@@ -359,7 +313,11 @@ async function undoRemove(): Promise<void> {
   await store.restoreTransaction(txn);
 }
 
-onMounted(() => store.ensureLoaded());
+onMounted(async () => {
+  await store.ensureLoaded();
+  void loadMonthBanner();
+  if (store.duesRows.length > 0) void loadDuesSheet();
+});
 
 onBeforeUnmount(() => {
   unbindBannerListeners();
@@ -434,18 +392,18 @@ onBeforeUnmount(() => {
           <template v-if="store.capTotal > 0">
             <span class="hero-heading">Remaining budget</span>
             <span :class="['hero-value', 'amount', { over: store.remainingBudget < 0 }]">
-              {{ pesoWhole(store.remainingBudget) }}
+              {{ formatPesoSpaced(store.remainingBudget) }}
             </span>
             <span class="hero-sub">
-              of <span class="mono">{{ pesoWhole(store.capTotal) }}</span> monthly cap
+              of <span class="mono">{{ formatPesoSpaced(store.capTotal) }}</span> monthly cap
             </span>
             <span v-if="store.safeSpendToday !== null" class="safe-badge mono">
-              {{ pesoWhole(store.safeSpendToday) }}/day safe spend
+              {{ formatPesoSpaced(store.safeSpendToday) }}/day safe spend
             </span>
           </template>
           <template v-else>
             <span class="hero-heading">Spent this month</span>
-            <span class="hero-value amount">{{ pesoWhole(totalSpent) }}</span>
+            <span class="hero-value amount">{{ formatPesoSpaced(totalSpent) }}</span>
             <span class="hero-sub">no caps set · tap Caps to add</span>
           </template>
         </div>
@@ -529,36 +487,19 @@ onBeforeUnmount(() => {
 
       <div class="ui-card-flush">
         <ul class="txns ui-divider-list">
-          <li v-for="t in txnRows" :key="t.id" class="txn">
-            <button type="button" class="txn-delete" :aria-label="`Delete ${t.title}`" @click="remove(t.id)">
-              Delete
-            </button>
-            <div
-              class="txn-row"
-              :class="{ dragging: dragId === t.id, transfer: t.kind === 'transfer' }"
-              :style="{ transform: `translateX(${rowOffset(t.id)}px)` }"
-              @pointerdown="onRowPointerDown($event, t.id)"
-              @pointermove="onRowPointerMove"
-              @pointerup="onRowPointerUp(t.id)"
-              @pointercancel="resetRowDrag"
-              @lostpointercapture="resetRowDrag"
-              @click="onRowClick(t.id)"
-            >
-              <span class="txn-main">
-                <span class="txn-badge" :class="{ transfer: t.kind === 'transfer', income: t.kind === 'income' }">
-                  <CategoryIcon :name="t.icon" :size="18" :stroke-width="1.9" />
-                </span>
-                <span class="txn-copy">
-                  <span class="txn-title">{{ t.title }}</span>
-                  <span class="txn-sub">{{ t.subline }}</span>
-                </span>
-              </span>
-              <span class="txn-meta">
-                <span :class="['txn-amount', 'mono', t.kind]">{{ t.amount }}</span>
-                <span class="txn-date mono">{{ t.date }}</span>
-              </span>
-            </div>
-          </li>
+          <TransactionRow
+            v-for="t in txnRows"
+            :key="t.id"
+            :row="t"
+            :dragging="dragId === t.id"
+            :offset="rowOffset(t.id)"
+            @pointerdown="onRowPointerDown($event, t.id)"
+            @pointermove="onRowPointerMove"
+            @pointerup="onRowPointerUp(t.id)"
+            @pointercancel="resetRowDrag"
+            @click="onRowClick(t.id)"
+            @delete="remove(t.id)"
+          />
           <li v-if="txnRows.length === 0" class="empty">
             {{ filter === null ? 'No transactions yet. Tap + Log below to add one.' : 'Nothing recorded for this filter.' }}
           </li>
@@ -939,121 +880,6 @@ onBeforeUnmount(() => {
 
 .acct-balance.negative {
   color: var(--color-danger);
-}
-
-.txn {
-  position: relative;
-  overflow: hidden;
-}
-
-.txn-delete {
-  position: absolute;
-  inset: 4px 0 4px auto;
-  width: 84px;
-  border-radius: 12px;
-  background: var(--color-danger);
-  color: #FFFFFF;
-  font-size: var(--text-sm);
-  font-weight: 700;
-}
-
-.txn-row {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  min-height: 58px;
-  padding: 10px 0;
-  background: var(--surface-card);
-  cursor: pointer;
-  touch-action: pan-y;
-  transition: transform 0.18s ease;
-}
-
-.txn-row.dragging {
-  transition: none;
-}
-
-.txn-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-
-.txn-badge {
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--surface-danger-tint);
-  color: var(--color-danger);
-}
-
-.txn-badge.income {
-  background: var(--surface-success-tint);
-  color: var(--color-success);
-}
-
-.txn-badge.transfer {
-  background: var(--surface-accent-tint);
-  color: var(--color-accentText);
-}
-
-.txn-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.txn-title {
-  font-size: var(--text-base);
-  font-weight: 700;
-  color: var(--color-text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.txn-sub {
-  font-size: var(--text-xs);
-  color: var(--color-textDim);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.txn-meta {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex: none;
-}
-
-.txn-amount {
-  font-size: var(--text-base);
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--color-danger);
-}
-
-.txn-amount.income {
-  color: var(--color-success);
-}
-
-.txn-amount.transfer {
-  color: var(--color-accentText);
-}
-
-.txn-date {
-  font-size: var(--text-xs);
-  color: var(--color-textDim);
 }
 
 .empty {

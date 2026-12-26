@@ -2,19 +2,20 @@
 import { ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { exportTransactionsCsvFile } from '../backup/fileTransfer';
+import { openExternalUrl } from '../utils/externalLink';
 import BrandMark from '../components/BrandMark.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
-import PrivacyPolicySheet from '../components/PrivacyPolicySheet.vue';
 import { useLedgerStore } from '../stores/ledger';
 import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
 import type { ThemePreference } from '../theme/tokens';
 
+const PRIVACY_POLICY_URL = 'https://mapera-privacy.vercel.app';
+
 const store = useLedgerStore();
 const onboarding = useOnboardingStore();
 const theme = useThemeStore();
 const csvNotice = ref<string | null>(null);
-const privacyOpen = ref(false);
 
 const THEMES: Array<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
@@ -32,6 +33,10 @@ async function exportCsv(): Promise<void> {
   } catch {
     csvNotice.value = 'Could not export CSV.';
   }
+}
+
+function openPrivacyPolicy(event: MouseEvent): Promise<void> {
+  return openExternalUrl(event, PRIVACY_POLICY_URL);
 }
 </script><template>
   <main class="screen">
@@ -193,7 +198,13 @@ async function exportCsv(): Promise<void> {
           <CategoryIcon name="arrow-right" :size="17" class="chevron" />
         </RouterLink>
 
-        <button type="button" class="row" @click="privacyOpen = true">
+        <a
+          :href="PRIVACY_POLICY_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="row"
+          @click="openPrivacyPolicy"
+        >
           <span class="row-lead">
             <span class="ui-icon-circle"><CategoryIcon name="shield" :size="19" /></span>
             <span class="row-copy">
@@ -201,16 +212,12 @@ async function exportCsv(): Promise<void> {
               <span class="row-sub">Offline-only, no data collected</span>
             </span>
           </span>
-          <CategoryIcon name="arrow-right" :size="17" class="chevron" />
-        </button>
+          <CategoryIcon name="external-link" :size="17" class="chevron" />
+        </a>
       </nav>
     </section>
 
     <p v-if="csvNotice !== null" class="notice">{{ csvNotice }}</p>
-
-    <Transition name="sheet">
-      <PrivacyPolicySheet v-if="privacyOpen" @close="privacyOpen = false" />
-    </Transition>
   </main>
 </template>
 

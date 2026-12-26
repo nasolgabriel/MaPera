@@ -7,7 +7,7 @@ import { computed } from 'vue';
 import { INCOME_SHARE_LIMIT, UTILIZATION_LIMIT, hasFailingCheck } from '../domain/credit';
 import type { CardHealth } from '../domain/credit';
 import { formatMonthLong } from '../utils/dateFormat';
-import { formatPesoSpaced as pesoWhole } from '../utils/money';
+import { formatPesoSpaced } from '../utils/money';
 
 const props = defineProps<{ card: CardHealth; monthLabel: string }>();
 
@@ -24,7 +24,7 @@ const utilScale = computed(() =>
 );
 
 const limitText = computed(() =>
-  props.card.creditLimit === null ? 'no limit set' : `of ${pesoWhole(props.card.creditLimit)}`,
+  props.card.creditLimit === null ? 'no limit set' : `of ${formatPesoSpaced(props.card.creditLimit)}`,
 );
 
 const pointsText = computed(() => {
@@ -33,7 +33,7 @@ const pointsText = computed(() => {
 });
 
 const pointsRateText = computed(() =>
-  props.card.pointsRate === null ? null : `1 pt / ${pesoWhole(props.card.pointsRate)}`,
+  props.card.pointsRate === null ? null : `1 pt / ${formatPesoSpaced(props.card.pointsRate)}`,
 );
 </script><template>
   <section class="card-health ui-group" :class="{ unhealthy: isUnhealthy }">
@@ -46,7 +46,7 @@ const pointsRateText = computed(() =>
     <div class="hero">
       <div class="hero-owed">
         <span class="hero-label">{{ card.owed < 0 ? 'In credit' : 'Current balance owed' }}</span>
-        <span class="hero-amount amount">{{ pesoWhole(Math.abs(card.owed)) }}</span>
+        <span class="hero-amount amount">{{ formatPesoSpaced(Math.abs(card.owed)) }}</span>
       </div>
       <span v-if="card.healthy" class="badge good">CARD HEALTHY</span>
       <span
@@ -92,7 +92,7 @@ const pointsRateText = computed(() =>
           {{ previousMonthLabel }} statement {{ card.paidInFull ? 'paid in full' : 'not cleared' }}
         </span>
         <span class="check-value mono">
-          {{ pesoWhole(card.previousStatement) }}<template v-if="!card.paidInFull"> · paid {{ pesoWhole(card.payments) }}</template>
+          {{ formatPesoSpaced(card.previousStatement) }}<template v-if="!card.paidInFull"> · paid {{ formatPesoSpaced(card.payments) }}</template>
         </span>
       </div>
     </div>
@@ -106,7 +106,7 @@ const pointsRateText = computed(() =>
     </div>
 
     <p v-if="card.estimatedInterest !== null" class="warning">
-      Carrying {{ pesoWhole(card.owed) }} costs about {{ pesoWhole(card.estimatedInterest) }} in
+      Carrying {{ formatPesoSpaced(card.owed) }} costs about {{ formatPesoSpaced(card.estimatedInterest) }} in
       interest this month, which beats the points you earn. Clear the statement to keep rewards.
     </p>
 

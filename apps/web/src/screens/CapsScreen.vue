@@ -5,7 +5,7 @@ import BackButton from '../components/BackButton.vue';
 import BudgetBar from '../components/BudgetBar.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import { formatMonthLong } from '../utils/dateFormat';
-import { formatPesoFloored as pesoWhole } from '../utils/money';
+import { formatPesoFloored } from '../utils/money';
 import {
   applyMoneyInputEvent,
   formatCentavosForInput,
@@ -59,11 +59,10 @@ async function saveEdits(): Promise<void> {
   }
   saving.value = true;
   try {
-    for (const c of expenseCategories.value) {
-      const centavos = parsed.get(c.id) ?? 0;
-      const current = store.capsByCategory.get(c.id) ?? 0;
-      if (centavos !== current) await store.setCap(c.id, centavos);
-    }
+    const updates = expenseCategories.value
+      .map((c) => ({ categoryId: c.id, capCentavos: parsed.get(c.id) ?? 0 }))
+      .filter(({ categoryId, capCentavos }) => capCentavos !== (store.capsByCategory.get(categoryId) ?? 0));
+    await store.setCapsBatch(updates);
     editing.value = false;
   } finally {
     saving.value = false;
@@ -89,7 +88,7 @@ onMounted(() => store.ensureLoaded());
         <span class="safe-label">Safe to spend today</span>
         <span class="safe-days">{{ store.daysLeft }} {{ store.daysLeft === 1 ? 'day' : 'days' }} remaining in {{ monthLabel }}</span>
       </div>
-      <span class="safe-value amount">{{ pesoWhole(store.safeSpendToday) }}/day</span>
+      <span class="safe-value amount">{{ formatPesoFloored(store.safeSpendToday) }}/day</span>
     </section>
     <p v-else-if="store.capTotal === 0" class="safe-hint">Set caps below to see your daily safe spend</p>
 
@@ -133,7 +132,7 @@ onMounted(() => store.ensureLoaded());
 
     <div v-if="uncategorizedSpent > 0" class="uncat ui-card">
       <span>Uncategorized spend</span>
-      <span class="amount">{{ pesoWhole(uncategorizedSpent) }}</span>
+      <span class="amount">{{ formatPesoFloored(uncategorizedSpent) }}</span>
     </div>
 
     <p v-if="validationError !== null" class="cap-error" role="alert">{{ validationError }}</p>
