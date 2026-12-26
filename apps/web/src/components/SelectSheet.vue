@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 
 export interface SelectOption {
   value: string;
@@ -26,7 +27,6 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-useSheetGuard(() => emit('close'));
 
 interface OptionGroup {
   key: string;
@@ -56,8 +56,7 @@ function pick(opt: SelectOption): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="title">
+  <BaseSheet :aria-label="title" @close="emit('close')">
       <h2 class="title">{{ title }}</h2>
 
       <p v-if="options.length === 0" class="empty">{{ emptyMessage }}</p>
@@ -85,29 +84,20 @@ function pick(opt: SelectOption): void {
                 <span class="option-label">{{ opt.label }}</span>
                 <span v-if="opt.subtitle" class="option-sub">{{ opt.subtitle }}</span>
               </span>
-              <svg
+              <CategoryIcon
                 v-if="opt.value === modelValue"
+                name="check"
+                :size="18"
+                :stroke-width="2.2"
                 class="check"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M20 6L9 17l-5-5" />
-              </svg>
+              />
             </button>
           </div>
         </div>
       </div>
 
       <button type="button" class="cancel" @click="emit('close')">Cancel</button>
-    </section>
-  </div>
+  </BaseSheet>
 </template>
 
 <style scoped>

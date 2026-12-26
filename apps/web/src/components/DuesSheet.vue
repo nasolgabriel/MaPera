@@ -8,10 +8,11 @@ const KIND_LABEL: Record<DueRow['kind'], string> = {
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import type { NextMonthDues } from '../domain/dues';
 import { formatMonthLong, ordinal } from '../utils/dateFormat';
-import { formatPesoCompact, formatPesoSpaced as pesoWhole } from '../utils/money';
+import { formatPesoCompact, formatPesoSpaced } from '../utils/money';
 
 const props = defineProps<{
   rows: DueRow[];
@@ -23,7 +24,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ logDue: [id: string]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 
 const monthLabel = computed(() => formatMonthLong(props.month));
 
@@ -41,12 +41,11 @@ const diffNote = computed<string | null>(() => {
   return `${sign}${formatPesoCompact(Math.abs(props.nextMonth.delta))} · ${props.nextMonth.reason}`;
 });
 </script><template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" aria-label="Monthly dues">
+  <BaseSheet aria-label="Monthly dues" @close="emit('close')">
       <div class="hero">
         <span class="hero-label">Due this month · {{ monthLabel }}</span>
-        <span class="hero-amount amount">{{ pesoWhole(total) }}</span>
-        <span class="hero-sub mono">{{ pesoWhole(stillDue) }} still due</span>
+        <span class="hero-amount amount">{{ formatPesoSpaced(total) }}</span>
+        <span class="hero-sub mono">{{ formatPesoSpaced(stillDue) }} still due</span>
       </div>
 
       <ul class="rows">
@@ -55,11 +54,9 @@ const diffNote = computed<string | null>(() => {
             <span class="row-name">{{ row.name }}</span>
             <span class="row-sub mono">{{ subtitle(row) }}</span>
           </span>
-          <span class="row-amount mono">{{ pesoWhole(row.amount) }}</span>
+          <span class="row-amount mono">{{ formatPesoSpaced(row.amount) }}</span>
           <span v-if="row.paid" class="paid-pill" aria-label="Paid">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20 6L9 17l-5-5" />
-            </svg>
+            <CategoryIcon name="check" :size="13" :stroke-width="3" />
           </span>
           <button
             v-else
@@ -77,7 +74,7 @@ const diffNote = computed<string | null>(() => {
       <div class="next">
         <div class="next-head">
           <span class="next-label">Next month</span>
-          <span class="next-amount mono">{{ pesoWhole(nextMonth.total) }}</span>
+          <span class="next-amount mono">{{ formatPesoSpaced(nextMonth.total) }}</span>
         </div>
         <span v-if="diffNote" class="next-diff mono">{{ diffNote }}</span>
       </div>
@@ -85,8 +82,7 @@ const diffNote = computed<string | null>(() => {
       <p class="foot">Marking a due paid logs the transaction once and updates your budget.</p>
 
       <button class="close" @click="emit('close')">Close</button>
-    </section>
-  </div>
+  </BaseSheet>
 </template>
 
 <style scoped>

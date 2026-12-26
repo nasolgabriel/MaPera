@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import { formatMonthLong } from '../utils/dateFormat';
 import { formatPesoCurrency } from '../utils/money';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
@@ -11,7 +12,6 @@ import type { SweepOffer } from '../domain/gamification';
 const props = defineProps<{ offer: SweepOffer; busy?: boolean }>();
 const emit = defineEmits<{ confirm: [sourceId: string, destinationId: string]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
 
 const sourceAccounts = computed(() =>
@@ -66,8 +66,7 @@ function confirm(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="`Sweep ${monthLabel} leftover`">
+  <BaseSheet :aria-label="`Sweep ${monthLabel} leftover`" @close="emit('close')">
       <h2 class="title">Sweep {{ monthLabel }} leftover</h2>
 
       <div class="figure">
@@ -85,20 +84,7 @@ function confirm(): void {
           @click="picking = 'source'"
         >
           <span class="picker-text">{{ sourceLabel }}</span>
-          <svg
-            class="picker-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <CategoryIcon name="chevron-down" :size="16" :stroke-width="2" class="picker-chevron" />
         </button>
       </div>
 
@@ -111,20 +97,7 @@ function confirm(): void {
           @click="picking = 'destination'"
         >
           <span class="picker-text">{{ destinationLabel }}</span>
-          <svg
-            class="picker-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <CategoryIcon name="chevron-down" :size="16" :stroke-width="2" class="picker-chevron" />
         </button>
       </div>
 
@@ -138,27 +111,28 @@ function confirm(): void {
           {{ isBusy ? '…' : 'Sweep it' }}
         </button>
       </div>
-    </section>
 
-    <Transition name="sheet">
-      <SelectSheet
-        v-if="picking === 'source'"
-        v-model="sourceId"
-        :options="sourceOptions"
-        title="From account"
-        empty-message="No regular accounts available."
-        @close="picking = null"
-      />
-      <SelectSheet
-        v-else-if="picking === 'destination'"
-        v-model="destinationId"
-        :options="destinationOptions"
-        title="Into savings"
-        empty-message="No savings accounts available."
-        @close="picking = null"
-      />
-    </Transition>
-  </div>
+    <template #overlay>
+      <Transition name="sheet">
+        <SelectSheet
+          v-if="picking === 'source'"
+          v-model="sourceId"
+          :options="sourceOptions"
+          title="From account"
+          empty-message="No regular accounts available."
+          @close="picking = null"
+        />
+        <SelectSheet
+          v-else-if="picking === 'destination'"
+          v-model="destinationId"
+          :options="destinationOptions"
+          title="Into savings"
+          empty-message="No savings accounts available."
+          @close="picking = null"
+        />
+      </Transition>
+    </template>
+  </BaseSheet>
 </template>
 
 <style scoped>

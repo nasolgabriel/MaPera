@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { daysInMonth, leadingBlanks } from '../domain/calendar';
 import { formatMonthDay, monthOf, shiftMonth as shiftYearMonth } from '../domain/dates';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import { formatLongDate, formatMonthLongYear, isValidIsoDate, localTodayISO, WEEKDAYS } from '../utils/dateFormat';
 
 const props = withDefaults(
@@ -20,7 +21,6 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-useSheetGuard(() => emit('close'));
 
 const today = computed(() => props.todayIso ?? localTodayISO());
 
@@ -75,41 +75,16 @@ function clearDate(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="title">
+  <BaseSheet :aria-label="title" @close="emit('close')">
       <h2 class="title">{{ title }}</h2>
 
       <div class="month-bar">
         <button type="button" class="nav-btn" aria-label="Previous month" @click="shiftMonth(-1)">
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
+          <CategoryIcon name="chevron-left" :size="18" :stroke-width="2" />
         </button>
         <span class="month-label">{{ monthLabel }}</span>
         <button type="button" class="nav-btn" aria-label="Next month" @click="shiftMonth(1)">
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
+          <CategoryIcon name="chevron-right" :size="18" :stroke-width="2" />
         </button>
       </div>
 
@@ -139,8 +114,7 @@ function clearDate(): void {
         <button v-if="clearable" type="button" class="action clear" @click="clearDate">Clear</button>
         <button type="button" class="action secondary" @click="emit('close')">Cancel</button>
       </div>
-    </section>
-  </div>
+  </BaseSheet>
 </template>
 
 <style scoped>

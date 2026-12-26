@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
 import { formatPesoCurrency } from '../utils/money';
 import {
   applyMoneyInputEvent,
@@ -19,7 +19,6 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ confirm: [value: number]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 
 const amountText = ref(props.current !== null ? formatCentavosForInput(props.current) : '');
 
@@ -46,8 +45,7 @@ function confirm(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="`Log value for ${account.name}`">
+  <BaseSheet :aria-label="`Log value for ${account.name}`" @close="emit('close')">
       <h2 class="title">{{ account.name }} value</h2>
       <p class="hint">Enter the account's current market value.</p>
 
@@ -74,8 +72,7 @@ function confirm(): void {
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
         <button type="button" class="save" :disabled="!canConfirm" @click="confirm">{{ busy ? '…' : 'Save value' }}</button>
       </div>
-    </section>
-  </div>
+  </BaseSheet>
 </template>
 
 <style scoped>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import {
   applyMoneyInputEvent,
   formatCentavosForInput,
@@ -13,7 +14,6 @@ import type { SavedItem } from '../db/repositories/types';
 const props = defineProps<{ item: SavedItem | null; busy?: boolean }>();
 const emit = defineEmits<{ save: [item: SavedItem]; remove: [id: string]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
 const confirmingDelete = ref(false);
 const pickingCategory = ref(false);
@@ -86,8 +86,7 @@ function save(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="isEdit ? 'Edit saved item' : 'New saved item'">
+  <BaseSheet :aria-label="isEdit ? 'Edit saved item' : 'New saved item'" @close="emit('close')">
       <h2 class="title">{{ isEdit ? 'Edit item' : 'New item' }}</h2>
 
       <label class="field">
@@ -146,20 +145,7 @@ function save(): void {
           @click="pickingCategory = true"
         >
           <span class="picker-text">{{ categoryLabel }}</span>
-          <svg
-            class="picker-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <CategoryIcon name="chevron-down" :size="16" :stroke-width="2" class="picker-chevron" />
         </button>
       </div>
 
@@ -177,18 +163,19 @@ function save(): void {
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
         <button type="button" class="save" :disabled="!canSave" @click="save">{{ isBusy ? '…' : 'Save' }}</button>
       </div>
-    </section>
 
-    <Transition name="sheet">
-      <SelectSheet
-        v-if="pickingCategory"
-        v-model="categoryId"
-        :options="categoryOptions"
-        title="Category"
-        @close="pickingCategory = false"
-      />
-    </Transition>
-  </div>
+    <template #overlay>
+      <Transition name="sheet">
+        <SelectSheet
+          v-if="pickingCategory"
+          v-model="categoryId"
+          :options="categoryOptions"
+          title="Category"
+          @close="pickingCategory = false"
+        />
+      </Transition>
+    </template>
+  </BaseSheet>
 </template>
 
 <style scoped>

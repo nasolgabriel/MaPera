@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import { formatPesoCurrency } from '../utils/money';
 import { applyMoneyInputEvent, parseMoneyToCentavos } from '../utils/moneyInput';
 import SelectSheet, { type SelectOption } from './SelectSheet.vue';
@@ -11,7 +12,6 @@ import type { Goal } from '../db/repositories/types';
 const props = withDefaults(defineProps<{ goal: Goal; busy?: boolean }>(), { busy: false });
 const emit = defineEmits<{ confirm: [sourceId: string, amount: number]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 const store = useLedgerStore();
 
 const sourceAccounts = computed(() =>
@@ -59,8 +59,7 @@ function confirm(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="`Add to ${goal.name}`">
+  <BaseSheet :aria-label="`Add to ${goal.name}`" @close="emit('close')">
       <h2 class="title">Add to {{ goal.name }}</h2>
 
       <label class="field">
@@ -89,20 +88,7 @@ function confirm(): void {
           @click="pickingSource = true"
         >
           <span class="picker-text">{{ sourceLabel }}</span>
-          <svg
-            class="picker-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <CategoryIcon name="chevron-down" :size="16" :stroke-width="2" class="picker-chevron" />
         </button>
       </div>
 
@@ -112,19 +98,20 @@ function confirm(): void {
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
         <button type="button" class="add" :disabled="!canConfirm" @click="confirm">{{ busy ? '…' : 'Add' }}</button>
       </div>
-    </section>
 
-    <Transition name="sheet">
-      <SelectSheet
-        v-if="pickingSource"
-        v-model="sourceId"
-        :options="sourceOptions"
-        title="Source account"
-        empty-message="No regular accounts available."
-        @close="pickingSource = false"
-      />
-    </Transition>
-  </div>
+    <template #overlay>
+      <Transition name="sheet">
+        <SelectSheet
+          v-if="pickingSource"
+          v-model="sourceId"
+          :options="sourceOptions"
+          title="Source account"
+          empty-message="No regular accounts available."
+          @close="pickingSource = false"
+        />
+      </Transition>
+    </template>
+  </BaseSheet>
 </template>
 
 <style scoped>

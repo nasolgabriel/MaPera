@@ -3,7 +3,8 @@ import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { isSavingsAccount } from '../domain/stats';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import { formatDisplayDate } from '../utils/dateFormat';
 import {
   applyMoneyInputEvent,
@@ -17,7 +18,6 @@ import type { Goal } from '../db/repositories/types';
 const props = defineProps<{ goal: Goal | null; busy?: boolean }>();
 const emit = defineEmits<{ save: [goal: Goal]; remove: [id: string]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 const router = useRouter();
 const store = useLedgerStore();
 const confirmingDelete = ref(false);
@@ -103,8 +103,7 @@ function save(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="isEdit ? 'Edit goal' : 'New goal'">
+  <BaseSheet :aria-label="isEdit ? 'Edit goal' : 'New goal'" @close="emit('close')">
       <h2 class="title">{{ isEdit ? 'Edit goal' : 'New goal' }}</h2>
 
       <label class="field">
@@ -142,20 +141,7 @@ function save(): void {
           @click="pickingAccount = true"
         >
           <span class="picker-text">{{ accountLabel }}</span>
-          <svg
-            class="picker-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="m6 9 6 6 6-6" />
-          </svg>
+          <CategoryIcon name="chevron-down" :size="16" :stroke-width="2" class="picker-chevron" />
         </button>
       </div>
 
@@ -169,21 +155,7 @@ function save(): void {
           @click="pickingDeadline = true"
         >
           <span class="picker-text">{{ deadlineLabel }}</span>
-          <svg
-            class="picker-chevron"
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path d="M16 2v4M8 2v4M3 10h18" />
-          </svg>
+          <CategoryIcon name="calendar" :size="16" :stroke-width="1.8" class="picker-chevron" />
         </button>
       </div>
 
@@ -194,29 +166,30 @@ function save(): void {
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
         <button type="button" class="save" :disabled="!canSave" @click="save">{{ isBusy ? '…' : 'Save' }}</button>
       </div>
-    </section>
 
-    <Transition name="sheet">
-      <SelectSheet
-        v-if="pickingAccount"
-        v-model="accountId"
-        :options="accountOptions"
-        title="Save into"
-        empty-message="No savings accounts available."
-        @close="pickingAccount = false"
-      />
-    </Transition>
-    <Transition name="sheet">
-      <DatePickerSheet
-        v-if="pickingDeadline"
-        v-model="deadline"
-        title="Deadline"
-        :clearable="true"
-        :today-iso="store.today || undefined"
-        @close="pickingDeadline = false"
-      />
-    </Transition>
-  </div>
+    <template #overlay>
+      <Transition name="sheet">
+        <SelectSheet
+          v-if="pickingAccount"
+          v-model="accountId"
+          :options="accountOptions"
+          title="Save into"
+          empty-message="No savings accounts available."
+          @close="pickingAccount = false"
+        />
+      </Transition>
+      <Transition name="sheet">
+        <DatePickerSheet
+          v-if="pickingDeadline"
+          v-model="deadline"
+          title="Deadline"
+          :clearable="true"
+          :today-iso="store.today || undefined"
+          @close="pickingDeadline = false"
+        />
+      </Transition>
+    </template>
+  </BaseSheet>
 </template>
 
 <style scoped>

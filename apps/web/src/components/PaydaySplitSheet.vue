@@ -3,7 +3,8 @@ import { computed, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { allocateSplit, parsePresetBuckets } from '../domain/split';
 import { isSavingsAccount } from '../domain/stats';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
+import CategoryIcon from './CategoryIcon.vue';
 import { formatPesoCurrency } from '../utils/money';
 import {
   applyMoneyInputEvent,
@@ -17,7 +18,6 @@ import type { Transaction } from '../db/repositories/types';
 const props = defineProps<{ txn: Transaction }>();
 const emit = defineEmits<{ done: [] }>();
 
-useSheetGuard(() => emit('done'));
 const store = useLedgerStore();
 
 interface Row {
@@ -227,8 +227,7 @@ async function apply(): Promise<void> {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('done')">
-    <section class="split-sheet sheet-panel" role="dialog" aria-modal="true" aria-label="Split this income">
+  <BaseSheet aria-label="Split this income" panel-class="split-sheet" @close="emit('done')">
       <h2 class="title">Split this income?</h2>
 
       <div class="income-card">
@@ -262,20 +261,7 @@ async function apply(): Promise<void> {
             @click="editingTargetRowIndex = i"
           >
             <span class="bucket-target-label">{{ targetLabel(row.bucket) }}</span>
-            <svg
-              class="bucket-chevron"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+            <CategoryIcon name="chevron-down" :size="16" :stroke-width="2" class="bucket-chevron" />
           </button>
           <div class="bucket-controls">
             <button type="button" class="bucket-mode mono" :aria-label="`Bucket ${i + 1} mode`" @click="toggleMode(row)">
@@ -310,23 +296,24 @@ async function apply(): Promise<void> {
         <button type="button" class="skip" @click="emit('done')">Skip</button>
         <button type="button" class="apply" :disabled="!canApply" @click="apply">{{ applying ? '…' : 'Apply split' }}</button>
       </div>
-    </section>
 
-    <Transition name="sheet">
-      <SelectSheet
-        v-if="editingTargetRowIndex !== null"
-        v-model="editingTargetValue"
-        :options="targetOptions"
-        title="Bucket target"
-        empty-message="No budget categories or savings accounts available."
-        @close="editingTargetRowIndex = null"
-      />
-    </Transition>
-  </div>
+    <template #overlay>
+      <Transition name="sheet">
+        <SelectSheet
+          v-if="editingTargetRowIndex !== null"
+          v-model="editingTargetValue"
+          :options="targetOptions"
+          title="Bucket target"
+          empty-message="No budget categories or savings accounts available."
+          @close="editingTargetRowIndex = null"
+        />
+      </Transition>
+    </template>
+  </BaseSheet>
 </template>
 
 <style scoped>
-.split-sheet {
+:deep(.split-sheet) {
   gap: 12px;
 }
 .title {

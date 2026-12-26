@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import BaseSheet from './BaseSheet.vue';
 import PinPad from './PinPad.vue';
-import { useSheetGuard } from '../composables/useSheetGuard';
 
 const props = defineProps<{ mode: 'set' | 'verify' | 'change'; title: string; busy?: boolean; error?: string | null }>();
 const emit = defineEmits<{ done: [payload: { pin: string; oldPin: string | null }]; close: [] }>();
 
-useSheetGuard(() => emit('close'));
 
 type Step = 'current' | 'new' | 'confirm';
 
@@ -90,21 +89,19 @@ function submit(pin: string): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="title">
-      <h2 class="title">{{ title }}</h2>
+  <BaseSheet :aria-label="title" @close="emit('close')">
+    <h2 class="title">{{ title }}</h2>
 
-      <PinPad :disabled="busy" :shake="shake" @submit="submit" />
+    <PinPad :disabled="busy" :shake="shake" @submit="submit" />
 
-      <p class="hint mono" :class="{ warn }">{{ error ?? prompt }}</p>
+    <p class="hint mono" :class="{ warn }">{{ error ?? prompt }}</p>
 
-      <button class="cancel" type="button" @click="emit('close')">Cancel</button>
-    </section>
-  </div>
+    <button class="cancel" type="button" @click="emit('close')">Cancel</button>
+  </BaseSheet>
 </template>
 
 <style scoped>
-.sheet {
+:deep(.sheet) {
   align-items: center;
   gap: 16px;
   --pin-key-bg: var(--surface-subtle);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { useSheetGuard } from '../composables/useSheetGuard';
+import BaseSheet from './BaseSheet.vue';
 import { essenceColors } from '../theme/tokens';
 import { essenceShades, essenceVars } from '../theme/essence';
 import { normalizeAccountName } from '../db/repositories/accountsRepo';
@@ -31,7 +31,6 @@ const emit = defineEmits<{
   clearError: [];
 }>();
 
-useSheetGuard(() => emit('close'));
 const store = props.accounts !== undefined ? null : useLedgerStore();
 const isBusy = computed(() => props.busy ?? false);
 
@@ -228,8 +227,7 @@ function save(): void {
 </script>
 
 <template>
-  <div class="sheet-backdrop" @pointerdown.self="emit('close')">
-    <section class="sheet sheet-panel" role="dialog" aria-modal="true" :aria-label="isEdit ? 'Edit account' : 'New account'">
+  <BaseSheet :aria-label="isEdit ? 'Edit account' : 'New account'" @close="emit('close')">
       <h2 class="title">{{ isEdit ? 'Edit account' : 'New account' }}</h2>
 
       <label class="field">
@@ -368,8 +366,7 @@ function save(): void {
         <button type="button" class="cancel" @click="emit('close')">Cancel</button>
         <button type="button" class="save" :disabled="!canSave" @click="save">{{ isBusy ? '…' : 'Save account' }}</button>
       </div>
-    </section>
-  </div>
+  </BaseSheet>
 </template>
 
 <style scoped>

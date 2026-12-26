@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import BrandMark from './BrandMark.vue';
 import PinPad from './PinPad.vue';
 import { useLockStore } from '../stores/lock';
@@ -7,6 +7,7 @@ import { formatCooldown } from '../domain/lock';
 
 const lock = useLockStore();
 const shake = ref(0);
+let autoPrompted = false;
 
 const countdown = computed(() => formatCooldown(lock.cooldownLeftMs));
 
@@ -25,9 +26,16 @@ async function useBiometric(): Promise<void> {
   if (!(await lock.unlockWithBiometric())) shake.value += 1;
 }
 
-onMounted(() => {
-  if (lock.biometricOffered) void useBiometric();
-});
+watch(
+  () => lock.biometricOffered,
+  (offered) => {
+    if (offered && !autoPrompted) {
+      autoPrompted = true;
+      void useBiometric();
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
