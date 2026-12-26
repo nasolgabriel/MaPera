@@ -1,13 +1,15 @@
 import initSqlJs, { type Database } from 'sql.js';
 import type { SqlDriver } from '../driver';
+import { runMigrations } from '../migrations';
 import { CREATE_TABLES_SQL } from '../schema';
 
 export async function createSqlJsDriver(): Promise<SqlDriver> {
   const SQL = await initSqlJs();
   const db: Database = new SQL.Database();
+  db.run('PRAGMA foreign_keys = ON;');
   db.run(CREATE_TABLES_SQL);
 
-  return {
+  const driver: SqlDriver = {
     async run(sql: string, params: unknown[] = []) {
       db.run(sql, params as (string | number | null)[]);
     },
@@ -35,4 +37,7 @@ export async function createSqlJsDriver(): Promise<SqlDriver> {
       }
     },
   };
+
+  await runMigrations(driver);
+  return driver;
 }

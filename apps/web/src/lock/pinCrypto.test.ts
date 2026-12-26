@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { constantTimeEqual, deriveDbKey, deriveVerifier, randomSalt } from './pinCrypto';
+import {
+  PIN_KDF_ITERATIONS,
+  constantTimeEqual,
+  deriveDbKey,
+  deriveVerifier,
+  randomSalt,
+} from './pinCrypto';
 
 describe('constantTimeEqual', () => {
   it('matches identical strings', () => {
@@ -51,7 +57,14 @@ describe('PBKDF2 derivation', () => {
     expect(await deriveDbKey('1234', salt)).not.toBe(await deriveVerifier('1234', salt));
   });
 
-  it('derives 256 bits', async () => {
-    expect(atob(await deriveDbKey('1234', randomSalt()))).toHaveLength(32);
+  it('derives 256 bits at production PBKDF2 work factor (210,000 iterations)', async () => {
+    const salt = randomSalt();
+    const [verifier, dbKey] = await Promise.all([
+      deriveVerifier('1234', salt, PIN_KDF_ITERATIONS),
+      deriveDbKey('1234', salt, PIN_KDF_ITERATIONS),
+    ]);
+    expect(PIN_KDF_ITERATIONS).toBe(210_000);
+    expect(atob(dbKey)).toHaveLength(32);
+    expect(dbKey).not.toBe(verifier);
   });
 });

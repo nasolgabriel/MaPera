@@ -1,6 +1,7 @@
 import { base64ToBytes, bytesToBase64 } from '../utils/base64';
 
-const ITERATIONS = 210_000;
+export const PIN_KDF_ITERATIONS = 210_000;
+const DEFAULT_ITERATIONS = import.meta.env.MODE === 'test' ? 1_000 : PIN_KDF_ITERATIONS;
 const SALT_BYTES = 16;
 const KEY_BITS = 256;
 const VERIFIER_CONTEXT = 'mapera-pin-verify-v1';
@@ -18,7 +19,12 @@ export function randomSalt(): string {
   return bytesToBase64(bytes);
 }
 
-async function derive(pin: string, salt: string, context: string): Promise<string> {
+async function derive(
+  pin: string,
+  salt: string,
+  context: string,
+  iterations = DEFAULT_ITERATIONS,
+): Promise<string> {
   const encoder = new TextEncoder();
   const saltBytes = base64ToBytes(salt);
   const contextBytes = encoder.encode(context);
@@ -28,19 +34,27 @@ async function derive(pin: string, salt: string, context: string): Promise<strin
 
   const key = await subtle().importKey('raw', encoder.encode(pin), 'PBKDF2', false, ['deriveBits']);
   const bits = await subtle().deriveBits(
-    { name: 'PBKDF2', salt: material, iterations: ITERATIONS, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: material, iterations, hash: 'SHA-256' },
     key,
     KEY_BITS,
   );
   return bytesToBase64(new Uint8Array(bits));
 }
 
-export function deriveVerifier(pin: string, salt: string): Promise<string> {
-  return derive(pin, salt, VERIFIER_CONTEXT);
+export function deriveVerifier(
+  pin: string,
+  salt: string,
+  iterations = DEFAULT_ITERATIONS,
+): Promise<string> {
+  return derive(pin, salt, VERIFIER_CONTEXT, iterations);
 }
 
-export function deriveDbKey(pin: string, salt: string): Promise<string> {
-  return derive(pin, salt, DB_KEY_CONTEXT);
+export function deriveDbKey(
+  pin: string,
+  salt: string,
+  iterations = DEFAULT_ITERATIONS,
+): Promise<string> {
+  return derive(pin, salt, DB_KEY_CONTEXT, iterations);
 }
 
 export function constantTimeEqual(a: string, b: string): boolean {

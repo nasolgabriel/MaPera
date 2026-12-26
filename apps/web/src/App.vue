@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from './stores/ledger';
 import { useLockStore } from './stores/lock';
@@ -7,7 +7,9 @@ import { useOnboardingStore } from './stores/onboarding';
 import { isDemoSeed } from './onboarding/onboardingSettings';
 import { dismissTopSheet } from './composables/useSheetGuard';
 import { parentRouteFor } from './router/backMap';
-import GuidedTourOverlay from './components/GuidedTourOverlay.vue';
+const GuidedTourOverlay = defineAsyncComponent(
+  () => import('./components/GuidedTourOverlay.vue'),
+);
 import HubButton from './components/HubButton.vue';
 import LockOverlay from './components/LockOverlay.vue';
 
@@ -50,6 +52,15 @@ const removeRouteGuard = router.beforeEach((to, from) => {
 
 lock.hydrate();
 onboarding.hydrate();
+
+const tourEverNeeded = ref(false);
+watch(
+  () => onboarding.tourActive || onboarding.toastMessage !== null,
+  (needed) => {
+    if (needed) tourEverNeeded.value = true;
+  },
+  { immediate: true },
+);
 
 watch(
   [() => store.loaded, () => lock.locked, () => route.name],
@@ -102,6 +113,7 @@ onBeforeUnmount(() => {
   }
   document.removeEventListener('visibilitychange', onWake);
   window.removeEventListener('focus', onWake);
+  lock.stopTicker();
 });
 </script>
 
@@ -113,7 +125,7 @@ onBeforeUnmount(() => {
       </Transition>
     </RouterView>
     <HubButton />
-    <GuidedTourOverlay />
+    <GuidedTourOverlay v-if="tourEverNeeded" />
   </template>
   <Transition name="lock-fade">
     <LockOverlay v-if="lock.locked" />

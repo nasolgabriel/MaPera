@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
+import { onScopeDispose, ref } from 'vue';
 import type { Account, Budget, Transaction } from '../db/repositories/types';
 import { isFreshLedger } from '../domain/onboarding';
 import {
@@ -32,6 +32,8 @@ export const useOnboardingStore = defineStore('onboarding', () => {
       toastTimer = null;
     }
   }
+
+  onScopeDispose(clearToastTimer);
 
   function showToast(message: string): void {
     clearToastTimer();

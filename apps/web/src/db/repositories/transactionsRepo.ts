@@ -30,6 +30,11 @@ export function createTransactionsRepo(db: SqlDriver) {
         [t.amount, t.kind, t.account_id, t.to_account_id, t.category_id, t.date, t.note, t.discount_rule_id, t.recurring_id, t.saved_item_id, t.id],
       );
     },
+    async clearSavedItemId(savedItemId: string): Promise<void> {
+      await db.run('UPDATE transactions SET saved_item_id = NULL WHERE saved_item_id = ?', [
+        savedItemId,
+      ]);
+    },
     async remove(id: string): Promise<void> {
       await db.run('DELETE FROM transactions WHERE id = ?', [id]);
     },

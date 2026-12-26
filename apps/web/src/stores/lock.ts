@@ -1,8 +1,15 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
-import { closeDb, encryptDatabase, hasDbKey, rekeyDatabase, setDbKey } from '../db';
+import { computed, onScopeDispose, ref } from 'vue';
+import { closeDb, encryptDatabase, getDbKey, hasDbKey, rekeyDatabase, setDbKey } from '../db';
 import { encryptionSupported } from '../db/drivers/capacitorDriver';
-import { biometryStatus, promptBiometric } from '../lock/biometric';
+import {
+  biometryStatus,
+  clearBiometricDbKey,
+  hasBiometricDbKey,
+  loadBiometricDbKey,
+  promptBiometric,
+  saveBiometricDbKey,
+} from '../lock/biometric';
 import {
   clearLockSettings,
   isDbEncrypted,
@@ -31,6 +38,7 @@ export const useLockStore = defineStore('lock', () => {
   const biometricLabel = ref('Biometrics');
   const now = ref(Date.now());
   const liveKey = ref(false);
+  const biometricKeyStored = ref(false);
 
   let hiddenAt: number | null = null;
   let ticker: number | undefined;
@@ -52,7 +60,7 @@ export const useLockStore = defineStore('lock', () => {
       biometricEnabled.value &&
       biometricAvailable.value &&
       !throttled.value &&
-      liveKey.value,
+      (liveKey.value || biometricKeyStored.value),
   );
 
   function persist(next: LockSettings | null): void {
@@ -75,6 +83,8 @@ export const useLockStore = defineStore('lock', () => {
     ticker = undefined;
   }
 
+  onScopeDispose(stopTicker);
+
   async function refreshBiometry(): Promise<void> {
     const status = await biometryStatus();
     biometricAvailable.value = status.available;
@@ -87,6 +97,7 @@ export const useLockStore = defineStore('lock', () => {
     settings.value = stored;
     locked.value = stored !== null;
     liveKey.value = false;
+    biometricKeyStored.value = stored?.biometric === true && hasBiometricDbKey();
     hydrated.value = true;
     if (locked.value) startTicker();
     void refreshBiometry();
@@ -137,8 +148,12 @@ export const useLockStore = defineStore('lock', () => {
         error.value = 'Wrong PIN';
         return false;
       }
-      setDbKey(await deriveDbKey(pin, current.salt));
+      const key = await deriveDbKey(pin, current.salt);
+      setDbKey(key);
       liveKey.value = true;
+      if (current.biometric && !biometricKeyStored.value) {
+        biometricKeyStored.value = saveBiometricDbKey(key);
+      }
       clearFailures();
       locked.value = false;
       hiddenAt = null;
@@ -150,11 +165,21 @@ export const useLockStore = defineStore('lock', () => {
   }
 
   async function unlockWithBiometric(): Promise<boolean> {
-    if (!biometricOffered.value || !hasDbKey()) return false;
+    if (!biometricOffered.value) return false;
     busy.value = true;
     error.value = null;
     try {
       if (!(await promptBiometric())) return false;
+      if (!hasDbKey()) {
+        const storedKey = loadBiometricDbKey();
+        if (storedKey === null) {
+          biometricKeyStored.value = false;
+          error.value = 'Enter your PIN once to re-enable biometrics';
+          return false;
+        }
+        setDbKey(storedKey);
+        liveKey.value = true;
+      }
       clearFailures();
       locked.value = false;
       hiddenAt = null;
@@ -211,6 +236,8 @@ export const useLockStore = defineStore('lock', () => {
         writeParkedDbKey(parkedKey);
         setDbKey(parkedKey);
       }
+      clearBiometricDbKey();
+      biometricKeyStored.value = false;
       liveKey.value = false;
       persist(null);
       locked.value = false;
@@ -253,6 +280,9 @@ export const useLockStore = defineStore('lock', () => {
       await rekeyDatabase(oldKey, newKey);
       setDbKey(newKey);
       liveKey.value = true;
+      if (current.biometric) {
+        biometricKeyStored.value = saveBiometricDbKey(newKey);
+      }
       persist({ ...current, salt, verifier, failedAttempts: 0, cooldownUntil: null });
       stopTicker();
       return true;
@@ -267,7 +297,14 @@ export const useLockStore = defineStore('lock', () => {
   async function setBiometric(on: boolean): Promise<boolean> {
     const current = settings.value;
     if (current === null) return false;
-    if (on && !(await promptBiometric())) return false;
+    if (on) {
+      if (!(await promptBiometric())) return false;
+      const key = getDbKey();
+      biometricKeyStored.value = key !== null ? saveBiometricDbKey(key) : false;
+    } else {
+      clearBiometricDbKey();
+      biometricKeyStored.value = false;
+    }
     persist({ ...current, biometric: on });
     return true;
   }
@@ -276,9 +313,11 @@ export const useLockStore = defineStore('lock', () => {
     if (settings.value === null) return;
     setDbKey(null);
     liveKey.value = false;
+    biometricKeyStored.value = settings.value.biometric && hasBiometricDbKey();
     void closeDb();
     locked.value = true;
     error.value = null;
+    hiddenAt = null;
     now.value = Date.now();
     startTicker();
   }
@@ -291,10 +330,8 @@ export const useLockStore = defineStore('lock', () => {
   function noteVisible(): void {
     if (settings.value === null || locked.value) return;
     if (shouldRelock(hiddenAt, Date.now())) {
-      locked.value = true;
-      error.value = null;
-      now.value = Date.now();
-      startTicker();
+      lockNow();
+      return;
     }
     hiddenAt = null;
   }
@@ -327,6 +364,7 @@ export const useLockStore = defineStore('lock', () => {
     lockNow,
     noteHidden,
     noteVisible,
+    stopTicker,
     clearError,
   };
 });

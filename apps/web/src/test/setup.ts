@@ -1,3 +1,21 @@
+import { afterEach } from 'vitest';
+import { enableAutoUnmount } from '@vue/test-utils';
+import { disposePinia, getActivePinia, setActivePinia } from 'pinia';
+
+afterEach(() => {
+  const pinia = getActivePinia();
+  if (pinia) {
+    disposePinia(pinia);
+    setActivePinia(undefined);
+  }
+});
+
+enableAutoUnmount(afterEach);
+
+if (typeof window !== 'undefined') {
+  window.scrollTo = () => {};
+}
+
 function createMemoryStorage(): Storage {
   const data = new Map<string, string>();
   return {
@@ -22,12 +40,12 @@ function createMemoryStorage(): Storage {
   };
 }
 
-let hasStorage = false;
-try {
-  hasStorage = typeof globalThis.localStorage?.clear === 'function';
-} catch {
-  hasStorage = false;
-}
+const storageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+const hasStorage = Boolean(
+  storageDesc &&
+    'value' in storageDesc &&
+    typeof (storageDesc.value as Storage | undefined)?.clear === 'function',
+);
 
 if (!hasStorage) {
   const mem = createMemoryStorage();

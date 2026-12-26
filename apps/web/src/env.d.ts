@@ -1,6 +1,10 @@
 export interface MaperaNativeBridge {
   shareTextFile?: (filename: string, content: string, mimeType: string) => void;
   setStatusBarDark?: (isDark: boolean) => void;
+  saveBiometricDbKey?: (key: string) => boolean;
+  loadBiometricDbKey?: () => string | null;
+  hasBiometricDbKey?: () => boolean;
+  clearBiometricDbKey?: () => void;
 }
 
 interface CapacitorSystemBarsPlugin {
