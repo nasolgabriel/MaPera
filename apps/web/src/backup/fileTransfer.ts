@@ -1,6 +1,11 @@
 import { Capacitor } from '@capacitor/core';
 
-async function tryWebShare(filename: string, content: string, mimeType: string): Promise<boolean> {
+export async function tryWebShareBlob(
+  blob: BlobPart,
+  filename: string,
+  mimeType: string,
+  title = filename,
+): Promise<boolean> {
   if (
     typeof navigator === 'undefined' ||
     typeof navigator.share !== 'function' ||
@@ -9,9 +14,9 @@ async function tryWebShare(filename: string, content: string, mimeType: string):
     return false;
   }
   try {
-    const file = new File([content], filename, { type: mimeType });
+    const file = new File([blob], filename, { type: mimeType });
     if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: filename });
+      await navigator.share({ files: [file], title });
       return true;
     }
   } catch (err) {
@@ -20,6 +25,31 @@ async function tryWebShare(filename: string, content: string, mimeType: string):
     }
   }
   return false;
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function shareOrDownloadBlob(
+  blob: Blob,
+  filename: string,
+  mimeType: string,
+  title = filename,
+): Promise<'shared' | 'downloaded'> {
+  if (await tryWebShareBlob(blob, filename, mimeType, title)) {
+    return 'shared';
+  }
+  downloadBlob(blob, filename);
+  return 'downloaded';
 }
 
 export async function exportTextFile(
@@ -34,24 +64,15 @@ export async function exportTextFile(
       window.MaperaNative.shareTextFile(filename, content, mimeType);
       return 'shared';
     }
-    if (await tryWebShare(filename, content, mimeType)) return 'shared';
+    if (await tryWebShareBlob(content, filename, mimeType)) return 'shared';
     throw new Error('Could not open Android share sheet.');
   }
 
-  if (platform !== 'web' && (await tryWebShare(filename, content, mimeType))) {
+  if (platform !== 'web' && (await tryWebShareBlob(content, filename, mimeType))) {
     return 'shared';
   }
 
-  const blob = new Blob([content], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.style.display = 'none';
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(new Blob([content], { type: mimeType }), filename);
   return 'downloaded';
 }
 

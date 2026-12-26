@@ -1,4 +1,11 @@
 {
   "name": "mapera",
-  "private": true
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "build:android": "pnpm --filter web build:android",
+    "test": "pnpm --filter web test",
+    "typecheck": "pnpm --filter web exec vue-tsc -b"
+  }
 }

@@ -1,4 +1,5 @@
 import type { Account, Budget, Transaction } from '../db/repositories/types';
+import { parseMoneyToCentavos } from '../utils/moneyInput';
 
 export function isFreshLedger(
   accounts: Account[],
@@ -24,13 +25,5 @@ export function splitStarterBudget(
 
 export function parsePesoInputToCentavos(raw: string): number | null {
   if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (trimmed === '') return null;
-  const cleaned = trimmed.replace(/^(?:₱|php)/i, '').replace(/[\s,]/g, '');
-  if (!/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(cleaned)) return null;
-  const [wholePart = '0', fracPart = ''] = cleaned.split('.');
-  const whole = parseInt(wholePart === '' ? '0' : wholePart, 10);
-  const frac = parseInt(fracPart.padEnd(2, '0') || '0', 10);
-  const centavos = whole * 100 + frac;
-  return Number.isSafeInteger(centavos) ? centavos : null;
+  return parseMoneyToCentavos(raw, { allowNegative: false });
 }

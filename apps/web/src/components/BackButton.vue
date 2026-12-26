@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router';
+import CategoryIcon from './CategoryIcon.vue';
 
 const props = defineProps<{ to: string; label: string }>();
 const router = useRouter();
@@ -11,19 +12,7 @@ function back(): void {
 
 <template>
   <button class="back" type="button" :aria-label="label" @click="back">
-    <svg
-      class="glyph"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.7"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M19 12H5" />
-      <path d="m12 19-7-7 7-7" />
-    </svg>
+    <CategoryIcon name="arrow-left" :size="19" :stroke-width="1.7" class="glyph" />
   </button>
 </template>
 

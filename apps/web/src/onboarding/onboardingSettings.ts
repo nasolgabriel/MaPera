@@ -1,65 +1,35 @@
+import { readStorageItem, removeStorageItem, writeStorageItem } from '../utils/storage';
+
 const ONBOARDING_KEY = 'mapera.onboarding.v1';
 const TOUR_KEY = 'mapera.tour.v1';
 
 export type OnboardingStatus = 'done' | 'skipped';
 export type TourStatus = 'done' | 'skipped';
 
-function storage(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function readOnboardingStatus(): OnboardingStatus | null {
-  try {
-    const raw = storage()?.getItem(ONBOARDING_KEY);
-    return raw === 'done' || raw === 'skipped' ? raw : null;
-  } catch {
-    return null;
-  }
+  const raw = readStorageItem(ONBOARDING_KEY);
+  return raw === 'done' || raw === 'skipped' ? raw : null;
 }
 
 export function writeOnboardingStatus(status: OnboardingStatus): void {
-  try {
-    storage()?.setItem(ONBOARDING_KEY, status);
-  } catch {
-    return;
-  }
+  writeStorageItem(ONBOARDING_KEY, status);
 }
 
 export function clearOnboardingStatus(): void {
-  try {
-    storage()?.removeItem(ONBOARDING_KEY);
-  } catch {
-    return;
-  }
+  removeStorageItem(ONBOARDING_KEY);
 }
 
 export function readTourStatus(): TourStatus | null {
-  try {
-    const raw = storage()?.getItem(TOUR_KEY);
-    return raw === 'done' || raw === 'skipped' ? raw : null;
-  } catch {
-    return null;
-  }
+  const raw = readStorageItem(TOUR_KEY);
+  return raw === 'done' || raw === 'skipped' ? raw : null;
 }
 
 export function writeTourStatus(status: TourStatus): void {
-  try {
-    storage()?.setItem(TOUR_KEY, status);
-  } catch {
-    return;
-  }
+  writeStorageItem(TOUR_KEY, status);
 }
 
 export function clearTourStatus(): void {
-  try {
-    storage()?.removeItem(TOUR_KEY);
-  } catch {
-    return;
-  }
+  removeStorageItem(TOUR_KEY);
 }
 
 export function isDemoSeed(): boolean {

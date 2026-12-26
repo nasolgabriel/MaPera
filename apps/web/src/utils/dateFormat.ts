@@ -25,17 +25,13 @@ const FMT_MONTH_LONG = new Intl.DateTimeFormat('en-PH', { month: 'long' });
 const FMT_MONTH_SHORT = new Intl.DateTimeFormat('en-PH', { month: 'short' });
 const FMT_MONTH_LONG_YEAR = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric' });
 const FMT_MONTH_SHORT_YEAR = new Intl.DateTimeFormat('en-PH', { month: 'short', year: 'numeric' });
-const FMT_DAY_ARIA = new Intl.DateTimeFormat('en-PH', {
-  weekday: 'long',
-  month: 'long',
-  day: 'numeric',
-  year: 'numeric',
-});
+
+function parseIsoDate(iso: string): Date {
+  return new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+}
 
 function parseYearMonth(ym: string): Date {
-  const y = Number(ym.slice(0, 4));
-  const m = Number(ym.slice(5, 7));
-  return new Date(y, m - 1, 1);
+  return new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1);
 }
 
 export function localTodayISO(): string {
@@ -53,45 +49,23 @@ export function isValidIsoDate(iso: string): boolean {
 
 export function formatDisplayDate(iso: string, fallback = 'Select date'): string {
   if (!isValidIsoDate(iso)) return fallback;
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return FMT_DISPLAY_DATE.format(new Date(y, m - 1, d));
+  return FMT_DISPLAY_DATE.format(parseIsoDate(iso));
 }
 
 export function formatShortDate(iso: string): string {
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return FMT_SHORT_DATE.format(new Date(y, m - 1, d));
+  return FMT_SHORT_DATE.format(parseIsoDate(iso));
 }
 
 export function formatLongDate(iso: string): string {
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return FMT_LONG_DATE.format(new Date(y, m - 1, d));
+  return FMT_LONG_DATE.format(parseIsoDate(iso));
 }
 
 export function formatMonthDayLong(iso: string): string {
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return FMT_MONTH_DAY_LONG.format(new Date(y, m - 1, d));
+  return FMT_MONTH_DAY_LONG.format(parseIsoDate(iso));
 }
 
 export function formatWeekdayShort(iso: string): string {
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return FMT_WEEKDAY_SHORT.format(new Date(y, m - 1, d));
-}
-
-export function formatDayAriaLabel(iso: string): string {
-  const y = Number(iso.slice(0, 4));
-  const m = Number(iso.slice(5, 7));
-  const d = Number(iso.slice(8, 10));
-  return FMT_DAY_ARIA.format(new Date(y, m - 1, d));
+  return FMT_WEEKDAY_SHORT.format(parseIsoDate(iso));
 }
 
 export function formatMonthLong(ym: string): string {

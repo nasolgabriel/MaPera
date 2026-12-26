@@ -1,7 +1,7 @@
 import { base64ToBytes, bytesToBase64 } from '../utils/base64';
 
-export const ENCRYPTED_BACKUP_FORMAT = 'mapera-backup-encrypted' as const;
-export const ENCRYPTED_BACKUP_VERSION = 1 as const;
+const ENCRYPTED_BACKUP_FORMAT = 'mapera-backup-encrypted' as const;
+const ENCRYPTED_BACKUP_VERSION = 1 as const;
 const KDF_NAME = 'PBKDF2-SHA256' as const;
 const KDF_ITERATIONS = 210_000;
 

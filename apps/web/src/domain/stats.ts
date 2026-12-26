@@ -115,7 +115,12 @@ export function savingsFlow(byId: Map<string, Account>, t: Transaction): number 
   return 0;
 }
 
-export function sNet(accounts: Account[], transactions: Transaction[], month: string): number {
+/** Net transfers into savings accounts minus withdrawals out of savings accounts for `month`. */
+export function netSavingsFlow(
+  accounts: Account[],
+  transactions: Transaction[],
+  month: string,
+): number {
   const byId = accountsById(accounts);
   let net = 0;
   for (const t of transactions) {
@@ -125,11 +130,14 @@ export function sNet(accounts: Account[], transactions: Transaction[], month: st
   return net;
 }
 
+/** Alias for `netSavingsFlow` (spec notation `S_net`). */
+export const sNet = netSavingsFlow;
+
 export function momChange(current: number, previous: number): number | null {
   if (previous === 0) return null;
   return ((current - previous) / Math.abs(previous)) * 100;
 }
 
 export function freeCashFlow(accounts: Account[], transactions: Transaction[], month: string): number {
-  return cashFlow(accounts, transactions, month) - sNet(accounts, transactions, month);
+  return cashFlow(accounts, transactions, month) - netSavingsFlow(accounts, transactions, month);
 }

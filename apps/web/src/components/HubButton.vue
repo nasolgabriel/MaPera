@@ -28,20 +28,7 @@ const TOOL_SHORTCUTS: readonly HubItem[] = [
   { routeName: 'lock', label: 'App Lock', icon: 'shield' },
 ];
 
-const HUB_ROUTES = new Set([
-  'budget',
-  'savings',
-  'stats',
-  'more',
-  'caps',
-  'card',
-  'items',
-  'accounts',
-  'discounts',
-  'growth',
-  'lock',
-  'backup',
-]);
+
 
 const NON_TEXT_INPUT_TYPES = new Set([
   'button',
@@ -60,6 +47,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
+import { isHubRoute } from '../router/backMap';
 import CategoryIcon from './CategoryIcon.vue';
 
 const router = useRouter();
@@ -85,7 +73,7 @@ const visible = computed(
     !sheetOpen.value &&
     !keyboardOpen.value &&
     !(route.name === 'backup' && route.query.from === 'onboarding') &&
-    HUB_ROUTES.has(String(route.name)),
+    (route.meta.showHub ?? isHubRoute(route.name)),
 );
 
 const open = ref(false);

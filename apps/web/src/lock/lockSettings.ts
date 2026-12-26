@@ -1,3 +1,5 @@
+import { readStorageItem, removeStorageItem, writeStorageItem } from '../utils/storage';
+
 const STORAGE_KEY = 'mapera.lock.v1';
 const DB_ENCRYPTED_KEY = 'mapera.db.encrypted.v1';
 const PARKED_DB_KEY = 'mapera.db.parkedKey.v1';
@@ -10,16 +12,8 @@ export interface LockSettings {
   cooldownUntil: number | null;
 }
 
-function store(): Storage | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export function readLockSettings(): LockSettings | null {
-  const raw = store()?.getItem(STORAGE_KEY);
+  const raw = readStorageItem(STORAGE_KEY);
   if (!raw) return null;
   try {
     const parsed: unknown = JSON.parse(raw);
@@ -39,57 +33,29 @@ export function readLockSettings(): LockSettings | null {
 }
 
 export function writeLockSettings(settings: LockSettings): void {
-  try {
-    store()?.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    return;
-  }
+  writeStorageItem(STORAGE_KEY, JSON.stringify(settings));
 }
 
 export function clearLockSettings(): void {
-  try {
-    store()?.removeItem(STORAGE_KEY);
-  } catch {
-    return;
-  }
+  removeStorageItem(STORAGE_KEY);
 }
 
 export function isDbEncrypted(): boolean {
-  try {
-    return store()?.getItem(DB_ENCRYPTED_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return readStorageItem(DB_ENCRYPTED_KEY) === 'true';
 }
 
 export function markDbEncrypted(): void {
-  try {
-    store()?.setItem(DB_ENCRYPTED_KEY, 'true');
-  } catch {
-    return;
-  }
+  writeStorageItem(DB_ENCRYPTED_KEY, 'true');
 }
 
 export function readParkedDbKey(): string | null {
-  try {
-    return store()?.getItem(PARKED_DB_KEY) ?? null;
-  } catch {
-    return null;
-  }
+  return readStorageItem(PARKED_DB_KEY);
 }
 
 export function writeParkedDbKey(key: string): void {
-  try {
-    store()?.setItem(PARKED_DB_KEY, key);
-  } catch {
-    return;
-  }
+  writeStorageItem(PARKED_DB_KEY, key);
 }
 
 export function clearParkedDbKey(): void {
-  try {
-    store()?.removeItem(PARKED_DB_KEY);
-  } catch {
-    return;
-  }
+  removeStorageItem(PARKED_DB_KEY);
 }
