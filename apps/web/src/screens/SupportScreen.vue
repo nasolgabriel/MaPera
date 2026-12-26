@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue';
-import { Browser } from '@capacitor/browser';
-import { Capacitor } from '@capacitor/core';
+import { shareOrDownloadBlob } from '../backup/fileTransfer';
 import BackButton from '../components/BackButton.vue';
+import { openExternalUrl } from '../utils/externalLink';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import maribankQrUrl from '../assets/support/maribank-qr.png';
-import paypalQrUrl from '../assets/support/paypal-qr.jpg';
+import paypalQrUrl from '../assets/support/paypal-qr.png';
 
 type MethodId = 'maribank' | 'paypal';
 
@@ -42,8 +42,8 @@ const METHODS: PaymentMethod[] = [
     subtitle: 'Scan the QR or open PayPal.Me.',
     essenceColor: '#7A3FD0',
     qrUrl: paypalQrUrl,
-    filename: 'mapera-paypal-qr.jpg',
-    mimeType: 'image/jpeg',
+    filename: 'mapera-paypal-qr.png',
+    mimeType: 'image/png',
     alt: 'PayPal QR code for tipping MaPera',
     externalUrl: 'https://www.paypal.com/paypalme/GabrielNasol',
     externalLabel: 'Open PayPal.Me',
@@ -96,16 +96,6 @@ function scheduleReset(): void {
   }, 1800);
 }
 
-async function openExternal(event: MouseEvent, url: string): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-  event.preventDefault();
-  try {
-    await Browser.open({ url });
-  } catch {
-    window.open(url, '_blank', 'noopener,noreferrer');
-  }
-}
-
 async function saveQr(): Promise<void> {
   if (saveState.value === 'saving') return;
   const method = activeMethod.value;
@@ -116,43 +106,26 @@ async function saveQr(): Promise<void> {
     const response = await fetch(method.qrUrl);
     if (!response.ok) throw new Error('QR fetch failed');
     const blob = await response.blob();
+    const outcome = await shareOrDownloadBlob(
+      blob,
+      method.filename,
+      method.mimeType,
+      `${method.label} QR`,
+    );
 
-    if (
-      typeof navigator !== 'undefined' &&
-      typeof navigator.share === 'function' &&
-      typeof File !== 'undefined'
-    ) {
-      const file = new File([blob], method.filename, { type: method.mimeType });
-      if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
-        try {
-          await navigator.share({ files: [file], title: `${method.label} QR` });
-          saveState.value = 'shared';
-          statusMessage.value = `${method.label} QR shared to save.`;
-          scheduleReset();
-          return;
-        } catch (err) {
-          if (err instanceof DOMException && err.name === 'AbortError') {
-            saveState.value = 'idle';
-            return;
-          }
-        }
-      }
+    if (outcome === 'shared') {
+      saveState.value = 'shared';
+      statusMessage.value = `${method.label} QR shared to save.`;
+    } else {
+      saveState.value = 'saved';
+      statusMessage.value = `${method.label} QR downloaded.`;
     }
-
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = objectUrl;
-    link.download = method.filename;
-    link.style.display = 'none';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-
-    saveState.value = 'saved';
-    statusMessage.value = `${method.label} QR downloaded.`;
     scheduleReset();
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      saveState.value = 'idle';
+      return;
+    }
     saveState.value = 'error';
     statusMessage.value = `Could not save ${method.label} QR. Take a screenshot instead.`;
     scheduleReset();
@@ -212,7 +185,14 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="qr-frame">
-        <img :src="activeMethod.qrUrl" :alt="activeMethod.alt" class="qr-img" />
+        <img
+          :src="activeMethod.qrUrl"
+          :alt="activeMethod.alt"
+          width="224"
+          height="224"
+          decoding="async"
+          class="qr-img"
+        />
       </div>
 
       <div class="qr-actions">
@@ -222,7 +202,7 @@ onBeforeUnmount(() => {
           target="_blank"
           rel="noopener noreferrer"
           class="action-btn action-primary"
-          @click="openExternal($event, activeMethod.externalUrl)"
+          @click="openExternalUrl($event, activeMethod.externalUrl)"
         >
           <CategoryIcon name="external-link" :size="17" />
           <span>{{ activeMethod.externalLabel }}</span>

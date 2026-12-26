@@ -4,7 +4,11 @@ export function prefersReducedMotion(): boolean {
   return typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function nearestIndex(clientX: number, rect: { left: number; width: number }, n: number): number {
+export function nearestIndex(
+  clientX: number,
+  rect: { left: number; width: number },
+  n: number,
+): number {
   if (n <= 1) return 0;
   if (rect.width <= 0) return 0;
   const fraction = (clientX - rect.left) / rect.width;
@@ -25,26 +29,38 @@ export interface ChartScrub {
 export function useChartScrub(count: () => number): ChartScrub {
   const selected = ref<number | null>(null);
   let scrubbing = false;
+  let activeRect: { left: number; width: number } | null = null;
 
-  function pick(e: PointerEvent): void {
+  function measureRect(e: PointerEvent): { left: number; width: number } | null {
     const el = e.currentTarget as Element | null;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    selected.value = nearestIndex(e.clientX, rect, count());
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { left: r.left, width: r.width };
+  }
+
+  function pick(clientX: number, rect: { left: number; width: number } | null): void {
+    if (!rect) return;
+    selected.value = nearestIndex(clientX, rect, count());
   }
 
   function onPointerDown(e: PointerEvent): void {
     const n = count();
     if (n === 0) return;
     scrubbing = true;
-    (e.currentTarget as Element)?.setPointerCapture?.(e.pointerId);
-    pick(e);
+    activeRect = measureRect(e);
+    (e.currentTarget as Element | null)?.setPointerCapture?.(e.pointerId);
+    pick(e.clientX, activeRect);
   }
+
   function onPointerMove(e: PointerEvent): void {
-    if (scrubbing) pick(e);
+    if (!scrubbing) return;
+    activeRect ??= measureRect(e);
+    pick(e.clientX, activeRect);
   }
+
   function onPointerUp(): void {
     scrubbing = false;
+    activeRect = null;
   }
 
   function step(delta: number): void {
@@ -81,6 +97,7 @@ export function useChartScrub(count: () => number): ChartScrub {
   function clear(): void {
     selected.value = null;
     scrubbing = false;
+    activeRect = null;
   }
 
   const valueNow = computed(() => selected.value ?? 0);

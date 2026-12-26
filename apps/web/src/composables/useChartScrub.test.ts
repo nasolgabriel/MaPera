@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { nearestIndex, useChartScrub } from './useChartScrub';
 
 const rect = (left: number, width: number) => ({ left, width });
@@ -66,5 +66,35 @@ describe('useChartScrub — keyboard stepping (the a11y + testable path)', () =>
     const s = useChartScrub(() => 0);
     s.onKeydown(key('ArrowRight'));
     expect(s.selected.value).toBeNull();
+  });
+
+  it('caches bounding rect on pointerdown so pointermove scrubbing causes zero extra layout reads', () => {
+    const s = useChartScrub(() => 6);
+    const getRect = vi.fn(() => ({ left: 10, width: 500 }) as DOMRect);
+    const target = {
+      getBoundingClientRect: getRect,
+      setPointerCapture: vi.fn(),
+    };
+    const ptrEvent = (clientX: number): PointerEvent =>
+      ({ clientX, pointerId: 1, currentTarget: target }) as unknown as PointerEvent;
+
+    s.onPointerDown(ptrEvent(10));
+    expect(s.selected.value).toBe(0);
+    expect(getRect).toHaveBeenCalledTimes(1);
+
+    for (const x of [110, 210, 310, 410, 510]) {
+      s.onPointerMove(ptrEvent(x));
+    }
+    expect(s.selected.value).toBe(5);
+    expect(getRect).toHaveBeenCalledTimes(1);
+
+    s.onPointerUp(ptrEvent(510));
+    s.onPointerMove(ptrEvent(10));
+    expect(s.selected.value).toBe(5);
+
+    // Next scrub gesture re-measures once
+    s.onPointerDown(ptrEvent(210));
+    expect(getRect).toHaveBeenCalledTimes(2);
+    expect(s.selected.value).toBe(2);
   });
 });
