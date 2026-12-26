@@ -61,7 +61,7 @@ const arcs = computed(() => {
 
 <template>
   <div class="donut" :class="{ revealed }" :style="{ width: `${size}px`, height: `${size}px` }">
-    <svg viewBox="0 0 100 100" role="img" aria-label="Spend by category">
+    <svg viewBox="0 0 100 100" role="img" aria-label="Spend by category" @contextmenu.prevent>
       <circle cx="50" cy="50" :r="(R_OUTER + R_INNER) / 2" fill="none" :stroke="trackColor" :stroke-width="R_OUTER - R_INNER" />
       <path
         v-for="a in arcs"
@@ -87,6 +87,10 @@ const arcs = computed(() => {
   position: relative;
   opacity: 0;
   transform: scale(0.94);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
   transition:
     opacity var(--dur-reveal) var(--ease-standard),
     transform var(--dur-reveal) var(--ease-standard);
@@ -99,13 +103,22 @@ const arcs = computed(() => {
   display: block;
   width: 100%;
   height: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .slice {
   cursor: pointer;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
   transform-origin: 50px 50px;
   transition:
     opacity var(--dur-press) var(--ease-standard),
-    transform var(--dur-press) var(--ease-standard);
+    transform var(--dur-press) var(--ease-standard),
+    filter var(--dur-press) var(--ease-standard);
 }
 .slice:hover,
 .slice:focus-visible {
@@ -114,9 +127,12 @@ const arcs = computed(() => {
 .slice:active {
   transform: scale(0.98);
 }
+.slice:focus,
 .slice:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 2px;
+  outline: none;
+}
+.slice:focus-visible {
+  filter: brightness(1.08);
 }
 .center {
   position: absolute;

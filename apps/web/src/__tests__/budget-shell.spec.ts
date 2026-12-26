@@ -53,6 +53,94 @@ describe('app shell', () => {
     expect(wrapper.findAll('.banner .blank')).toHaveLength(4)
   })
 
+  it('keeps the month banner open when clicking previous/next month arrows and updates selection on drag', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const wrapper = mount(App, {
+      global: { plugins: [createPinia(), router] },
+    })
+    await router.push('/')
+    await flushPromises()
+
+    const chip = wrapper.find('.month-chip')
+    const initialMonth = chip.text()
+    await chip.trigger('click')
+    await vi.waitFor(() => expect(wrapper.findAll('.banner .cell').length).toBeGreaterThan(0))
+
+    const nextArrow = wrapper.find('[aria-label="Next month"]')
+    await nextArrow.trigger('pointerdown')
+    await nextArrow.trigger('click')
+    await flushPromises()
+
+    expect(chip.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('.banner').exists()).toBe(true)
+    expect(chip.text()).not.toBe(initialMonth)
+
+    const prevArrow = wrapper.find('[aria-label="Previous month"]')
+    await prevArrow.trigger('pointerdown')
+    await prevArrow.trigger('click')
+    await flushPromises()
+
+    expect(chip.attributes('aria-expanded')).toBe('true')
+    expect(chip.text()).toBe(initialMonth)
+
+    const cells = wrapper.findAll('.banner .cell')
+    const first = cells[0]!
+    const second = cells[1]!
+    const hadElementFromPoint = typeof document.elementFromPoint === 'function'
+    const originalElementFromPoint = document.elementFromPoint
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      writable: true,
+      value: () => second.element,
+    })
+    try {
+      const grid = wrapper.find('.banner .grid')
+      await first.trigger('pointerdown', { pointerId: 1 })
+      grid.element.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 50, clientY: 20 }))
+      await grid.trigger('pointerup', { pointerId: 1 })
+      await flushPromises()
+
+      expect(wrapper.find('.banner').exists()).toBe(true)
+      expect(second.classes()).toContain('selected')
+    } finally {
+      if (!hadElementFromPoint) {
+        Reflect.deleteProperty(document, 'elementFromPoint')
+      } else {
+        Object.defineProperty(document, 'elementFromPoint', {
+          configurable: true,
+          writable: true,
+          value: originalElementFromPoint,
+        })
+      }
+    }
+
+    // Day -> Month -> Year drill-down -> pick year -> pick month -> Today
+    await wrapper.find('[aria-label="Choose month and year"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Choose year"]').exists()).toBe(true)
+
+    await wrapper.find('[aria-label="Choose year"]').trigger('click')
+    await flushPromises()
+    const year2025 = wrapper.findAll('.picker-tile').find((b) => b.text().trim() === '2025')
+    expect(year2025).toBeDefined()
+    await year2025!.trigger('click')
+    await flushPromises()
+
+    const marTile = wrapper.findAll('.picker-tile').find((b) => b.text().trim() === 'Mar')
+    expect(marTile).toBeDefined()
+    await marTile!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.banner').exists()).toBe(true)
+    expect(wrapper.find('.month-year').text()).toBe('2025')
+    expect(wrapper.find('.month-label').text()).toContain('March')
+
+    await wrapper.find('.today-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.month-year').text()).toBe(SEED_TODAY.slice(0, 4))
+  })
+
   it('has routes for all screens', () => {
     const names = router.getRoutes().map((r) => r.name)
     expect(names).toEqual(

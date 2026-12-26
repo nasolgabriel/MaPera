@@ -93,6 +93,7 @@ const ariaText = computed(() => tooltipText.value || props.label);
         @pointerup="scrub.onPointerUp"
         @pointercancel="scrub.onPointerUp"
         @keydown="scrub.onKeydown"
+        @contextmenu.prevent
       >
         <line v-if="geometry.hasNegative" class="zero" :x1="0" :x2="W" :y1="geometry.zeroY" :y2="geometry.zeroY" />
         <line
@@ -170,6 +171,9 @@ const ariaText = computed(() => tooltipText.value || props.label);
   cursor: pointer;
   border-radius: 6px;
   outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition: filter var(--dur-press) var(--ease-standard);
 }
 .plot.active {

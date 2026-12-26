@@ -20,7 +20,7 @@ import { hasFailingCheck } from '../domain/credit';
 import { monthOf, shiftMonth as shiftYearMonth } from '../domain/dates';
 import { essenceVars } from '../theme/essence';
 import { ACCOUNT_TYPE_SHORT } from '../utils/accountDisplay';
-import { formatMonthLongYear, formatShortDate } from '../utils/dateFormat';
+import { formatMonthLong, formatShortDate } from '../utils/dateFormat';
 import {
   formatPesoShort,
   formatPesoSpaced,
@@ -82,13 +82,38 @@ const accountChips = computed(() =>
   }),
 );
 
-const monthLabel = computed(() => formatMonthLongYear(store.month));
+const monthName = computed(() => formatMonthLong(store.month));
+const monthYear = computed(() => store.month.slice(0, 4));
+const monthLabel = computed(() => `${monthName.value} ${monthYear.value}`);
+
+const dayEntryCounts = computed(() => {
+  const counts = new Map<string, number>();
+  for (const t of store.monthTransactions) {
+    if (t.kind !== 'expense') continue;
+    counts.set(t.date, (counts.get(t.date) ?? 0) + 1);
+  }
+  return counts;
+});
+
+const activeMonths = computed(() => {
+  const set = new Set<string>();
+  for (const t of store.transactions) {
+    set.add(monthOf(t.date));
+  }
+  return set;
+});
 
 function shiftMonth(delta: number): void {
   const next = shiftYearMonth(store.month, delta);
   filter.value = null;
-  bannerOpen.value = false;
+  selectedDay.value = null;
   void store.setMonth(next);
+}
+
+function onSetMonth(ym: string): void {
+  filter.value = null;
+  selectedDay.value = null;
+  void store.setMonth(ym);
 }
 
 const totalSpent = computed(() => store.budgetDonut.totalSpent);
@@ -176,6 +201,10 @@ const selectedDay = ref<string | null>(null);
 function toggleBanner(): void {
   bannerOpen.value = !bannerOpen.value;
   if (bannerOpen.value) selectedDay.value = filter.value?.kind === 'day' ? filter.value.date : null;
+}
+
+function onDayPreview(date: string): void {
+  selectedDay.value = date;
 }
 
 function onDaySelect(date: string): void {
@@ -327,9 +356,11 @@ onBeforeUnmount(() => {
 </script><template>
   <main class="screen">
     <header class="top">
-      <div class="month-nav" data-tour-id="month">
-        <button class="month-arrow" type="button" aria-label="Previous month" @click="shiftMonth(-1)">‹</button>
-        <div class="chip-wrap" @pointerdown.stop>
+      <div class="month-nav" :class="{ open: bannerOpen }" data-tour-id="month" @pointerdown.stop>
+        <button class="month-arrow" type="button" aria-label="Previous month" @click="shiftMonth(-1)">
+          <CategoryIcon name="chevron-left" :size="16" :stroke-width="2.2" />
+        </button>
+        <div class="chip-wrap">
           <button
             type="button"
             class="month-chip"
@@ -338,20 +369,31 @@ onBeforeUnmount(() => {
             aria-label="Open month calendar"
             @click="toggleBanner"
           >
-            <CategoryIcon name="calendar" :size="15" :stroke-width="1.9" />
-            <span class="month-label">{{ monthLabel }}</span>
+            <span class="month-year mono">{{ monthYear }}</span>
+            <span class="month-label">
+              <span>{{ monthName }}</span>
+              <CategoryIcon name="chevron-down" :size="13" :stroke-width="2.3" class="month-chev" />
+            </span>
           </button>
         </div>
-        <button class="month-arrow" type="button" aria-label="Next month" @click="shiftMonth(1)">›</button>
+        <button class="month-arrow" type="button" aria-label="Next month" @click="shiftMonth(1)">
+          <CategoryIcon name="chevron-right" :size="16" :stroke-width="2.2" />
+        </button>
       </div>
 
       <Transition name="banner">
         <MonthBanner
           v-if="bannerOpen"
+          :month="store.month"
+          :today="store.today"
           :cells="store.monthCells"
           :due-dates="store.dueDates"
           :selected-date="selectedDay"
+          :entry-counts="dayEntryCounts"
+          :active-months="activeMonths"
+          @preview="onDayPreview"
           @select="onDaySelect"
+          @set-month="onSetMonth"
           @whole-month="onWholeMonth"
         />
       </Transition>
@@ -583,10 +625,19 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-pill);
   padding: 2px;
   box-shadow: var(--shadow-card);
+  transition: border-color var(--dur-press) var(--ease-standard);
 }
 
 :root[data-theme='dark'] .month-nav {
   border: 1px solid var(--color-border);
+}
+
+:root[data-theme='dark'] .month-nav.open {
+  border-color: var(--color-primary);
+}
+
+.month-nav.open {
+  box-shadow: var(--shadow-card), 0 0 0 1px var(--color-primary);
 }
 
 .chip-wrap {
@@ -594,11 +645,12 @@ onBeforeUnmount(() => {
 }
 
 .month-arrow {
-  min-width: 40px;
+  min-width: 38px;
   min-height: 40px;
   border-radius: 50%;
-  font-size: 18px;
-  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: var(--color-textDim);
   transition:
     transform var(--dur-press) var(--ease-standard),
@@ -607,17 +659,20 @@ onBeforeUnmount(() => {
 }
 
 .month-arrow:active {
-  transform: scale(0.95);
+  transform: scale(0.94);
 }
 
 .month-chip {
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
+  gap: 1px;
+  min-width: 128px;
   min-height: 40px;
-  padding: 0 10px;
+  padding: 2px 12px;
   border-radius: var(--radius-pill);
-  color: var(--color-primary);
+  color: var(--color-text);
   transition:
     transform var(--dur-press) var(--ease-standard),
     background-color var(--dur-press) var(--ease-standard),
@@ -625,22 +680,47 @@ onBeforeUnmount(() => {
 }
 
 .month-chip:active {
-  transform: scale(0.95);
+  transform: scale(0.96);
 }
 
 .month-chip.open {
-  background: var(--color-primary);
-  color: var(--color-onPrimary);
+  background: var(--surface-subtle);
+  color: var(--color-primary);
+}
+
+.month-year {
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-textDim);
+}
+
+.month-chip.open .month-year {
+  color: var(--color-primary);
+  opacity: 0.85;
 }
 
 .month-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: var(--text-base);
-  font-weight: 700;
+  font-weight: 800;
+  line-height: 1.15;
   color: var(--color-text);
+  white-space: nowrap;
 }
 
 .month-chip.open .month-label {
-  color: var(--color-onPrimary);
+  color: var(--color-primary);
+}
+
+.month-chev {
+  transition: transform var(--dur-move) var(--ease-standard);
+}
+
+.month-chip.open .month-chev {
+  transform: rotate(180deg);
 }
 
 .caps-pill {
