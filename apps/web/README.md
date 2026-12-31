@@ -1,6 +1,6 @@
 # MaPera Web & Android App (`apps/web`)
 
-The main Vue 3 + TypeScript + Capacitor application for MaPera. It runs in the browser (using IndexedDB-backed SQLite via `jeep-sqlite`) and natively on Android (`com.mapera.app`) with encrypted SQLite and hardware-backed biometric unlock.
+The Vue 3 + TypeScript + Capacitor application for MaPera. It runs in the browser (using IndexedDB-backed SQLite via `jeep-sqlite`) and on Android (`com.mapera.app`) with encrypted SQLite and hardware-backed biometric unlock.
 
 ## Scripts
 
@@ -20,60 +20,63 @@ Run from the repository root with `pnpm --filter web <script>` or from `apps/web
 
 ```text
 src/
-├── App.vue                  # Root shell, navigation chrome, lock overlay, guided tour
-├── main.ts                  # App bootstrap (Pinia, Router, theme, fonts)
-├── assets/                  # Static images (e.g. support QR codes)
-├── backup/                  # AES-256-GCM backup crypto & web/Android file import/export
-├── components/              # Reusable UI components, bottom sheets, and SVG charts
-├── composables/             # Vue composables (chart scrubbing, reveal animations, sheet guards)
-├── data/                    # Static rules (discountRules.json for PH fare discounts)
-├── db/                      # SQLite schema, drivers (Capacitor / sql.js), seeds, repositories
-├── domain/                  # Pure financial calculation modules (zero UI/DB imports)
+├── App.vue                  # Root shell, navigation dock, lock overlay, guided tour
+├── main.ts                  # App bootstrap (Pinia, Router, theme, nav preferences, fonts)
+├── __tests__/               # Integration and screen specs (split by feature area)
+├── assets/                  # Static images (compressed support QR codes)
+├── backup/                  # AES-256-GCM backup crypto and web/Android file import/export
+├── components/              # Reusable UI components, BaseSheet dialogs, onboarding steps, SVG charts
+├── composables/             # Vue composables (balance adjustment, chart scrubbing, sheet guard, swipe reveal)
+├── data/                    # Static rules (discountRules.json, cardRewardPresets.ts)
+├── db/                      # SQLite schema (v4), migrations, drivers (Capacitor / sql.js), seeds, repositories
+├── domain/                  # Pure financial calculation modules (zero UI/DB runtime imports)
 ├── lock/                    # PIN PBKDF2-SHA256 crypto, biometric bridge, lock settings
-├── onboarding/              # Onboarding & guided tour persistence helpers
+├── navigation/              # Navigation dock preferences (+ button style and hold shortcut)
+├── onboarding/              # Onboarding and guided tour persistence helpers
 ├── router/                  # Hash router (15 routes) and hierarchical Android back map
 ├── screens/                 # Full-screen views corresponding to each route
-├── stores/                  # Pinia stores (ledger, lock, onboarding, theme)
+├── stores/                  # Pinia stores (ledger + slices, lock, nav, onboarding, theme)
 ├── test/                    # Vitest setup (jsdom shims, sql.js mock, deterministic clock)
-├── theme/                   # Light/dark tokens, fonts, base CSS, OKLab essence color ladder
-└── utils/                   # Peso formatting, money input parsing, date & base64 helpers
+├── theme/                   # Light/dark tokens, fonts, base CSS, OKLab essence & sheen utilities
+└── utils/                   # Peso formatting, money input parsing, date, storage, and base64 helpers
 ```
 
 ## Routes
 
-MaPera uses `createWebHashHistory()` for reliable routing in both WebView (Capacitor) and static web hosting.
+MaPera uses `createWebHashHistory()` for routing in both Android WebView (Capacitor) and static web hosting.
 
 | Path | Name | Screen | Purpose |
 | --- | --- | --- | --- |
 | `/` | `budget` | `BudgetScreen.vue` | Monthly budget home, 7-day graph, calendar heatmap, dues summary |
-| `/onboarding` | `onboarding` | `OnboardingScreen.vue` | First-run welcome and workspace setup |
-| `/savings` | `savings` | `SavingsScreen.vue` | Savings goals, surplus sweeps, saving streaks, milestones |
+| `/onboarding` | `onboarding` | `OnboardingScreen.vue` | First-run welcome, wallets and credit cards, budget, and dock setup |
+| `/savings` | `savings` | `SavingsScreen.vue` | Savings goals, balance adjustments, surplus sweeps, streaks, milestones |
 | `/growth` | `growth` | `GrowthScreen.vue` | Investment account valuations and growth overview |
 | `/stats` | `stats` | `StatisticsScreen.vue` | Multi-month spending, net, savings, and account growth charts |
-| `/more` | `more` | `MoreScreen.vue` | Hub for secondary tools, theme toggle, security, backup, and privacy |
+| `/more` | `more` | `MoreScreen.vue` | Secondary tools, theme toggle, dock preferences, security, backup, and privacy |
 | `/caps` | `caps` | `CapsScreen.vue` | Per-category monthly spending caps |
-| `/card` | `card` | `CreditCardScreen.vue` | Credit card utilization, billing cycle, and rewards overview |
-| `/items` | `items` | `SavedItemsScreen.vue` | Frequently logged items with usual/last price tracking |
-| `/accounts` | `accounts` | `AccountsScreen.vue` | Cash, e-wallet, bank, investment, and credit card accounts |
-| `/discounts` | `discounts` | `DiscountsScreen.vue` | Philippine 20% Student/Senior/PWD fare discount calculator & log |
-| `/log` | `log` | `LogSheetScreen.vue` | Fast keypad transaction entry (expense, income, transfer) |
+| `/card` | `card` | `CreditCardScreen.vue` | Credit card metallic tiles, utilization, statement cycle, and rewards |
+| `/items` | `items` | `SavedItemsScreen.vue` | Frequently logged items with usual and last price tracking |
+| `/accounts` | `accounts` | `AccountsScreen.vue` | Cash, e-wallet, bank, investment, and credit card accounts + balance adjustments |
+| `/discounts` | `discounts` | `DiscountsScreen.vue` | Philippine 20% Student/Senior/PWD fare discount calculator and log |
+| `/log` | `log` | `LogSheetScreen.vue` | Fast keypad transaction entry (expense, income, saving/transfer) |
 | `/lock` | `lock` | `LockScreen.vue` | PIN setup/change and biometric unlock settings |
-| `/backup` | `backup` | `BackupScreen.vue` | Encrypted/plain JSON backup & restore, plus CSV export |
-| `/support` | `support` | `SupportScreen.vue` | Project support / tipping info |
+| `/backup` | `backup` | `BackupScreen.vue` | Encrypted or plain JSON backup/restore, plus CSV export |
+| `/support` | `support` | `SupportScreen.vue` | Project support and tipping info |
 
 ## Testing
 
-Tests run with **Vitest** in a `jsdom` environment (`src/test/setup.ts`). Database and store tests execute against an in-memory **sql.js** SQLite instance (`src/db/drivers/sqljsDriver.ts`), ensuring real SQL queries and constraints are verified without requiring a device or browser IndexedDB.
+Tests run with **Vitest** in a `jsdom` environment (`src/test/setup.ts`). Database and store tests run against an in-memory **sql.js** SQLite instance (`src/db/drivers/sqljsDriver.ts`), verifying SQL queries, migrations, and foreign keys without a device or browser IndexedDB.
 
 ```bash
 pnpm --filter web test
 ```
 
 Test coverage spans:
-- **Domain math** (`src/domain/*.test.ts`) — budgets, calendar, credit, discounts, dues, gamification, investments, lock, onboarding, saved items, savings, split, statistics, stats, backup validation.
+- **Domain math** (`src/domain/*.test.ts`): adjustments, backup validation, budgets, calendar, credit, discounts, dues, gamification, investments, lock, onboarding, rewards, saved items, savings, split, statistics, stats.
 - **Cryptography** (`src/backup/backupCrypto.test.ts`, `src/lock/pinCrypto.test.ts`).
-- **Repositories & Store** (`src/db/repositories/repositories.test.ts`, `src/stores/ledger.test.ts`).
-- **UI, Charts, Routing & Theme** (`src/app.spec.ts`, `src/charts.spec.ts`, `src/router/backMap.test.ts`, `src/theme/*.spec.ts`, `src/composables/useChartScrub.test.ts`, `src/utils/moneyInput.test.ts`).
+- **Database, Migrations & Store** (`src/db/migrations.test.ts`, `src/db/repositories/repositories.test.ts`, `src/stores/ledger.test.ts`).
+- **Screens & Integration** (`src/__tests__/budget-shell.spec.ts`, `lock-security.spec.ts`, `log-and-sheets.spec.ts`, `onboarding-tour.spec.ts`, `savings-stats-more.spec.ts`).
+- **Charts, Navigation, Theme & Utilities** (`src/charts.spec.ts`, `src/navigation/navSettings.test.ts`, `src/router/backMap.test.ts`, `src/theme/*.spec.ts`, `src/composables/useChartScrub.test.ts`, `src/utils/moneyInput.test.ts`).
 
 ## Related Documentation
 
