@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import { decryptBackupJson, encryptBackupJson, isEncryptedBackup } from '../backup/backupCrypto';
 import { exportTextFile, exportTransactionsCsvFile, readTextFile } from '../backup/fileTransfer';
 import { parseBackupPayload, type BackupPayload, type BackupSummary } from '../domain/backup';
@@ -171,6 +172,7 @@ async function confirmRestore(): Promise<void> {
         :label="fromOnboarding ? 'Back to Onboarding' : 'Back to More'"
       />
       <h1 class="title">Backup &amp; export</h1>
+      <CloseButton v-if="!fromOnboarding" />
     </div>
 
     <section class="card">

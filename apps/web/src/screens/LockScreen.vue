@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import PinSheet from '../components/PinSheet.vue';
 import { useLockStore } from '../stores/lock';
@@ -76,6 +77,7 @@ onMounted(() => {
     <div class="screen-head">
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">PIN &amp; biometric lock</h1>
+      <CloseButton />
     </div>
 
     <p class="blurb">

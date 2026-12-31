@@ -15,6 +15,9 @@ import { createTransactionsRepo } from '../db/repositories/transactionsRepo'
 import App from '../App.vue'
 import { router } from '../router'
 import { SEED_TODAY, pinSeedClock } from '../test/seedClock'
+import { findRewardPreset } from '../data/cardRewardPresets'
+import { serializeRewardConfig } from '../domain/rewards'
+import creditCardScreenRaw from '../screens/CreditCardScreen.vue?raw'
 import { dbRef } from './helpers/appHarness'
 
 vi.mock('../db', async () => (await import('./helpers/appHarness')).dbMock)
@@ -230,12 +233,14 @@ describe('app shell', () => {
     const panel = wrapper.find('.card-health')
     expect(panel.exists()).toBe(true)
     expect(panel.text()).toContain('RCBC Flex')
-    expect(panel.text()).toContain('5,400')
+    expect(wrapper.find('.total-strip').text()).toContain('5,400')
     expect(panel.text()).toContain('18%')
     expect(panel.text()).toContain('21%')
     expect(panel.text()).toContain('168 pts')
-    expect(panel.text()).toContain('June statement paid in full')
+    expect(panel.text()).toContain('Jun statement')
+    expect(panel.text()).toContain('Cleared ✓')
     expect(panel.text()).toContain('CARD HEALTHY')
+    expect(panel.find('.pay-cta').text()).toContain('Pay RCBC Flex')
     expect(panel.classes()).not.toContain('unhealthy')
   })
 
@@ -263,7 +268,226 @@ describe('app shell', () => {
     await chip.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.name).toBe('card')
-    expect(wrapper.text()).toContain('not cleared')
+    expect(wrapper.text()).toContain('OVERDUE')
+    expect(wrapper.text()).toContain('Overdue · ₱4,890 left')
+  })
+
+  it('renders Crisp Jewel-Toned Tactile Sheen tiles, dynamic PH rewards, overpaid IN CREDIT 0% clamp, and Pay CTA query prefill (R3)', async () => {
+    expect(creditCardScreenRaw).not.toMatch(/\.sheen-tile:not\(\.selected\)[^}]*opacity\s*:/)
+
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const accountsRepo = createAccountsRepo(dbRef.current)
+    const txnsRepo = createTransactionsRepo(dbRef.current)
+
+    await accountsRepo.create({
+      id: 'acc-maya-cc',
+      name: 'Maya Black',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#1C222D',
+      archived: false,
+      credit_limit: 5000000,
+      statement_day: 25,
+      due_day: 20, // pending on SEED_TODAY (2026-07-14)
+      points_rate: 4000,
+      sheen_color: '#FFE08A',
+      reward_config: serializeRewardConfig(findRewardPreset('maya-black')!.config),
+    })
+    await accountsRepo.create({
+      id: 'acc-mari-cc',
+      name: 'MariBank Credit',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#0E7490',
+      archived: false,
+      credit_limit: 3000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: null,
+      sheen_color: '#BAE6FD',
+      reward_config: serializeRewardConfig(findRewardPreset('maribank-credit')!.config),
+    })
+
+    // Maya Black: June unpaid statement ₱4,000 + July spend ₱4,000 (20% of ₱20k income) = 100 Maya Miles
+    await txnsRepo.create({
+      id: 'txn-maya-jun',
+      amount: 400000,
+      kind: 'expense',
+      account_id: 'acc-maya-cc',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-06-10',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+    await txnsRepo.create({
+      id: 'txn-maya-jul',
+      amount: 400000,
+      kind: 'expense',
+      account_id: 'acc-maya-cc',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-07-10',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+
+    // MariBank Credit: overpaid (owed = -₱1,000) + July Food spend ₱2,000 -> ₱20.00 cashback
+    await txnsRepo.create({
+      id: 'txn-mari-jul',
+      amount: 200000,
+      kind: 'expense',
+      account_id: 'acc-mari-cc',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-07-08',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+    await txnsRepo.create({
+      id: 'txn-mari-overpay',
+      amount: 300000,
+      kind: 'transfer',
+      account_id: 'acc-cash',
+      to_account_id: 'acc-mari-cc',
+      category_id: null,
+      date: '2026-07-09',
+      note: 'Advance payment',
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/card')
+    await flushPromises()
+
+    expect(wrapper.find('.total-strip').text()).toContain('Total owed · 2 cards')
+    const tiles = wrapper.findAll('.sheen-tile')
+    expect(tiles).toHaveLength(2)
+    expect(wrapper.find('.tiles-wrap').classes()).toContain('tiles-pair')
+
+    for (const tile of tiles) {
+      const style = tile.attributes('style') ?? ''
+      expect(style).not.toContain('opacity:')
+      expect(tile.text()).not.toContain('••••')
+      expect(tile.find('svg').exists()).toBe(false)
+    }
+
+    // Selected tile 0 (MariBank Credit comes first alphabetically) -> switch explicitly by name
+    const mayaTile = tiles.find((t) => t.text().includes('Maya Black'))!
+    const mariTile = tiles.find((t) => t.text().includes('MariBank Credit'))!
+    expect(mariTile.text()).toContain('In credit')
+    await mayaTile.trigger('click')
+    await flushPromises()
+
+    expect(mayaTile.classes()).toContain('selected')
+    expect(mayaTile.attributes('aria-pressed')).toBe('true')
+    let panel = wrapper.find('.card-health')
+    expect(panel.text()).toContain('Maya Black')
+    expect(panel.text()).toContain('DUE JUL 20')
+    expect(panel.text()).toContain('100 Maya Miles')
+    expect(panel.classes()).not.toContain('unhealthy')
+
+    // Click Pay Maya Black -> /log?kind=saving&to=acc-maya-cc&amount=400000
+    await panel.find('.pay-cta').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/log'))
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      kind: 'saving',
+      to: 'acc-maya-cc',
+      amount: '400000',
+    })
+
+    // Go back to /card and select overpaid MariBank Credit -> IN CREDIT, 0% limit used, No balance due, Pay omits amount
+    await router.push('/card')
+    await flushPromises()
+    const mariTile2 = wrapper.findAll('.sheen-tile').find((t) => t.text().includes('MariBank Credit'))!
+    expect(mariTile2.text()).toContain('In credit')
+    await mariTile2.trigger('click')
+    await flushPromises()
+
+    panel = wrapper.find('.card-health')
+    expect(panel.text()).toContain('IN CREDIT')
+    expect(panel.text()).toContain('0%')
+    expect(panel.text()).toContain('Cleared ✓')
+    expect(panel.text()).toContain('₱20.00 cashback')
+
+    await panel.find('.pay-cta').trigger('click')
+    await vi.waitFor(() => expect(router.currentRoute.value.path).toBe('/log'))
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({
+      kind: 'saving',
+      to: 'acc-mari-cc',
+    })
+    wrapper.unmount()
+  })
+
+  it('Onboarding Step 2 renders 12 essence swatches and initializes sheen_color: null and reward_config: null without touching existing credit cards (R2/R3)', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seedStarterDefaults(dbRef.current)
+    const accountsRepo = createAccountsRepo(dbRef.current)
+    const existingReward = serializeRewardConfig(findRewardPreset('maya-black')!.config)
+    await accountsRepo.create({
+      id: 'acc-existing-cc',
+      name: 'Existing Maya Card',
+      type: 'credit_card',
+      starting_balance: -250000,
+      essence_color: '#1C222D',
+      archived: false,
+      credit_limit: 5000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: 4000,
+      sheen_color: '#FFE08A',
+      reward_config: existingReward,
+    })
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    try {
+      await router.push('/onboarding')
+      await flushPromises()
+
+      await wrapper.find('.btn-primary').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('.step-label').text()).toBe('Step 2 of 5')
+
+      await wrapper.find('.custom-trigger').trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('.custom-composer .swatch')).toHaveLength(12)
+
+      await wrapper.find('input[aria-label="Custom wallet name"]').setValue('GoTyme')
+      await wrapper.find('.composer-add').trigger('click')
+      await flushPromises()
+
+      await wrapper.find('.btn-primary').trigger('click')
+      await flushPromises()
+
+      const rows = await accountsRepo.list()
+      const cash = rows.find((a) => a.id === 'acc-cash')!
+      const gotyme = rows.find((a) => a.name === 'GoTyme')!
+      const existingCard = rows.find((a) => a.id === 'acc-existing-cc')!
+
+      expect(cash.sheen_color).toBeNull()
+      expect(cash.reward_config).toBeNull()
+      expect(gotyme.sheen_color).toBeNull()
+      expect(gotyme.reward_config).toBeNull()
+      expect(existingCard).toMatchObject({
+        starting_balance: -250000,
+        sheen_color: '#FFE08A',
+        reward_config: existingReward,
+      })
+    } finally {
+      wrapper.unmount()
+      localStorage.clear()
+    }
   })
 
   it('renders the monthly dues card and opens the breakdown sheet (B6)', async () => {
@@ -674,8 +898,9 @@ describe('HubButton hold & navigation hub (M5)', () => {
     const wrapper = await mountBudget()
     await withFakeHoldTimers(wrapper, async () => {
       const hub = wrapper.find('.hub')
-      expect(hub.find('.hub-ring').exists()).toBe(true)
-      expect(hub.find('.hub-ring-fill').exists()).toBe(true)
+      const dockCenter = wrapper.find('.dock-center')
+      expect(dockCenter.find('.hub-ring').exists()).toBe(true)
+      expect(dockCenter.find('.hub-ring-fill').exists()).toBe(true)
       expect(hub.classes()).not.toContain('pressing')
 
       await hub.trigger('pointerdown', { pointerId: 1 })
@@ -717,50 +942,44 @@ describe('HubButton hold & navigation hub (M5)', () => {
     })
   })
 
-  it('opens 3-group 12-tile hub after 350ms hold, morphs .hub to .open, and closes on Escape / dismiss / .hub.open tap', async () => {
+  it('opens 3-group 12-tile hub via Menu tap, morphs .hub to .open, and closes on Escape / dismiss / .hub.open tap', async () => {
     const wrapper = await mountBudget()
-    await withFakeHoldTimers(wrapper, async () => {
-      const hub = wrapper.find('.hub')
+    const hub = wrapper.find('.hub')
+    const menuBtn = wrapper.find('[data-dock-menu]')
 
-      const openByHold = async () => {
-        await hub.trigger('pointerdown', { pointerId: 1 })
-        vi.advanceTimersByTime(350)
-        await flushPromises()
-        await hub.trigger('pointerup', { pointerId: 1 })
-        await flushPromises()
-      }
+    expect(menuBtn.exists()).toBe(true)
+    await menuBtn.trigger('click')
+    await flushPromises()
+    const overlay = wrapper.find('.hub-overlay')
+    expect(overlay.exists()).toBe(true)
+    expect(overlay.findAll('.hub-group')).toHaveLength(3)
+    expect(overlay.findAll('.hub-tile')).toHaveLength(12)
+    expect(hub.classes()).toContain('open')
+    expect(hub.classes()).not.toContain('pressing')
+    expect(hub.find('.hub-plus').exists()).toBe(true)
 
-      await openByHold()
-      const overlay = wrapper.find('.hub-overlay')
-      expect(overlay.exists()).toBe(true)
-      expect(overlay.findAll('.hub-group')).toHaveLength(3)
-      expect(overlay.findAll('.hub-tile')).toHaveLength(12)
-      expect(hub.classes()).toContain('open')
-      expect(hub.classes()).not.toContain('pressing')
-      expect(hub.find('.hub-plus').exists()).toBe(true)
-      expect(hub.find('.hub-sub').exists()).toBe(true)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await flushPromises()
+    expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+    expect(hub.classes()).not.toContain('open')
 
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
-      await flushPromises()
-      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
-      expect(hub.classes()).not.toContain('open')
+    await menuBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.hub-overlay').exists()).toBe(true)
+    await wrapper.find('.hub-dismiss').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+    expect(hub.classes()).not.toContain('open')
 
-      await openByHold()
-      expect(wrapper.find('.hub-overlay').exists()).toBe(true)
-      await wrapper.find('.hub-dismiss').trigger('click')
-      await flushPromises()
-      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
-      expect(hub.classes()).not.toContain('open')
-
-      await openByHold()
-      expect(hub.classes()).toContain('open')
-      await hub.trigger('pointerdown', { pointerId: 1 })
-      await hub.trigger('pointerup', { pointerId: 1 })
-      await flushPromises()
-      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
-      expect(hub.classes()).not.toContain('open')
-      expect(router.currentRoute.value.name).toBe('budget')
-    })
+    await menuBtn.trigger('click')
+    await flushPromises()
+    expect(hub.classes()).toContain('open')
+    await hub.trigger('pointerdown', { pointerId: 1 })
+    await hub.trigger('pointerup', { pointerId: 1 })
+    await flushPromises()
+    expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+    expect(hub.classes()).not.toContain('open')
+    expect(router.currentRoute.value.name).toBe('budget')
   })
 
   it('clears armed hold timer and pressing state when hub becomes hidden mid-hold', async () => {
@@ -811,47 +1030,40 @@ describe('HubButton hold & navigation hub (M5)', () => {
     })
   })
 
-  it('clears .hub-tile.hot when pointercancel fires after a >350ms hold and drag', async () => {
+  it('opens Fare Discount by default on 350ms hold and switches tabs via 1-tap A1 dock', async () => {
     const wrapper = await mountBudget()
     await withFakeHoldTimers(wrapper, async () => {
-      const hub = wrapper.find('.hub')
-      await hub.trigger('pointerdown', { pointerId: 1 })
-      vi.advanceTimersByTime(350)
+      await wrapper.find('[data-dock-route="savings"]').trigger('click')
       await flushPromises()
-      expect(wrapper.find('.hub-overlay').exists()).toBe(true)
+      expect(router.currentRoute.value.name).toBe('savings')
 
-      const tile = wrapper.find('.hub-tile[data-route="savings"]').element
-      vi.spyOn(document, 'elementFromPoint').mockReturnValue(tile)
-
-      hub.element.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 120, clientY: 200 }))
+      await wrapper.find('[data-dock-route="budget"]').trigger('click')
       await flushPromises()
-      expect(wrapper.find('.hub-tile.hot').exists()).toBe(true)
+      expect(router.currentRoute.value.name).toBe('budget')
 
-      await hub.trigger('pointercancel', { pointerId: 1 })
-      await flushPromises()
-      expect(wrapper.find('.hub-tile.hot').exists()).toBe(false)
-      expect(hub.classes()).not.toContain('pressing')
-    })
-  })
-
-  it('closes the open hub on hardware back without leaving the route (BUG-005)', async () => {
-    const wrapper = await mountBudget()
-    await withFakeHoldTimers(wrapper, async () => {
       const hub = wrapper.find('.hub')
       await hub.trigger('pointerdown', { pointerId: 1 })
       vi.advanceTimersByTime(350)
       await flushPromises()
       await hub.trigger('pointerup', { pointerId: 1 })
       await flushPromises()
-      expect(wrapper.find('.hub-overlay').exists()).toBe(true)
-
-      const handled = (window as Window & { __maperaHandleBack?: () => boolean }).__maperaHandleBack?.()
-      await flushPromises()
-      expect(handled).toBe(true)
-      expect(wrapper.find('.hub-overlay').exists()).toBe(false)
-      expect(hub.classes()).not.toContain('open')
-      expect(router.currentRoute.value.name).toBe('budget')
+      expect(router.currentRoute.value.name).toBe('discounts')
+      expect(wrapper.find('[aria-label="Close to Home"]').exists()).toBe(true)
     })
+  })
+
+  it('closes the open hub on hardware back without leaving the route (BUG-005)', async () => {
+    const wrapper = await mountBudget()
+    await wrapper.find('[data-dock-menu]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.hub-overlay').exists()).toBe(true)
+
+    const handled = (window as Window & { __maperaHandleBack?: () => boolean }).__maperaHandleBack?.()
+    await flushPromises()
+    expect(handled).toBe(true)
+    expect(wrapper.find('.hub-overlay').exists()).toBe(false)
+    expect(wrapper.find('.hub').classes()).not.toContain('open')
+    expect(router.currentRoute.value.name).toBe('budget')
   })
 
   it('hides HubButton while a text input has focus and restores it after blur (BUG-003)', async () => {

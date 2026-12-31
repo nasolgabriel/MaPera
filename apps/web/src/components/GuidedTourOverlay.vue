@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { registerDismiss } from '../composables/useSheetGuard';
+import { useNavStore } from '../stores/nav';
 import { useOnboardingStore } from '../stores/onboarding';
 
 interface TourStop {
@@ -43,8 +44,8 @@ const TOUR_STOPS: readonly TourStop[] = [
     route: '/',
     radius: 999,
     pad: 6,
-    title: 'One-button Hub',
-    body: 'Tap to log an entry in 2 taps. Hold (350ms) to switch between Budget, Savings, Stats, and More.',
+    title: 'Navigation dock & + button',
+    body: 'Switch tabs or open Menu in 1 tap. Tap + to log, or hold (350ms) for your shortcut.',
   },
   {
     id: 'savings-hero',
@@ -52,7 +53,7 @@ const TOUR_STOPS: readonly TourStop[] = [
     radius: 18,
     pad: 4,
     title: 'Savings & weekly streaks',
-    body: 'See your total saved, weekly saving streak, and goal milestones.',
+    body: 'See your total saved, weekly streaks, goal milestones, and balance adjustments.',
   },
   {
     id: 'stats-bars',
@@ -68,12 +69,13 @@ const TOUR_STOPS: readonly TourStop[] = [
     radius: 14,
     pad: 4,
     title: 'Tools, lock & replay guide',
-    body: 'Find PH fare discounts, PIN lock, and encrypted backups here. Tap App guide to replay this tour.',
+    body: 'Adjust theme, + button shortcut, PIN lock, and backups here. Tap App guide to replay this tour.',
   },
 ];
 
 const MAX_POLL_FRAMES = 90;
 
+const nav = useNavStore();
 const onboarding = useOnboardingStore();
 const route = useRoute();
 const router = useRouter();
@@ -96,9 +98,15 @@ let navigatingCount = 0;
 let unmounted = false;
 let unregisterDismiss: (() => void) | null = null;
 
-const currentStop = computed<TourStop>(
-  () => TOUR_STOPS[onboarding.tourStop] ?? TOUR_STOPS[0]!,
-);
+const currentStop = computed<TourStop>(() => {
+  const base = TOUR_STOPS[onboarding.tourStop] ?? TOUR_STOPS[0]!;
+  if (base.id !== 'hub') return base;
+  const body =
+    nav.plusHoldAction === 'none'
+      ? 'Switch tabs or open Menu in 1 tap. Tap + to log an entry.'
+      : `Switch tabs or open Menu in 1 tap. Tap + to log, or hold (350ms) for ${nav.holdOption.label}.`;
+  return { ...base, body };
+});
 
 const isLastStop = computed(() => onboarding.tourStop >= TOUR_STOPS.length - 1);
 
@@ -438,7 +446,7 @@ onBeforeUnmount(() => {
 
 .tour-spot-box {
   position: fixed;
-  border: 2.5px solid #F6B51E;
+  border: 2.5px solid var(--color-accent);
   box-shadow: 0 0 0 9999px rgba(10, 15, 28, 0.72);
   pointer-events: none;
   transition:
@@ -458,7 +466,7 @@ onBeforeUnmount(() => {
   margin: 0 auto;
   z-index: 71;
   padding: 16px;
-  background: #152039;
+  background: var(--tooltip-bg);
   color: #FCFCFD;
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 16px;
@@ -561,8 +569,8 @@ onBeforeUnmount(() => {
   min-height: 40px;
   padding: 0 16px;
   border-radius: 10px;
-  background: #F6B51E;
-  color: #16213A;
+  background: var(--color-accent);
+  color: var(--color-onAccent);
   font-size: var(--text-xs);
   font-weight: 800;
 }
@@ -577,7 +585,7 @@ onBeforeUnmount(() => {
   z-index: 42;
   padding: 12px 16px;
   border-radius: 12px;
-  background: #152039;
+  background: var(--tooltip-bg);
   color: #FCFCFD;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);

@@ -7,6 +7,7 @@ import AccountLines from '../components/AccountLines.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import LineChart from '../components/LineChart.vue';
 import MonthBars from '../components/MonthBars.vue';
+import SettingsButton from '../components/SettingsButton.vue';
 import StatCard from '../components/StatCard.vue';
 import { formatPesoRounded } from '../utils/money';
 
@@ -53,17 +54,32 @@ const cardLink = computed(() => {
   const cards = store.creditCardsView;
   if (cards.length === 0) return null;
   const failing = cards.filter(hasFailingCheck).length;
+  const anyPending = cards.some((c) => c.checks.paidInFull === 'pending');
   if (cards.length === 1) {
     const c = cards[0]!;
     return {
       name: c.account.name,
-      status: failing > 0 ? 'Needs attention' : c.healthy ? 'Card healthy' : 'Needs data',
+      status:
+        failing > 0
+          ? 'Needs attention'
+          : c.checks.paidInFull === 'pending'
+            ? 'Payment due'
+            : c.healthy
+              ? 'Card healthy'
+              : 'Needs data',
       bad: failing > 0,
     };
   }
   return {
     name: `${cards.length} cards`,
-    status: failing > 0 ? `${failing} need attention` : 'All healthy',
+    status:
+      failing > 0
+        ? `${failing} need attention`
+        : anyPending
+          ? 'Payment due'
+          : cards.every((c) => c.healthy)
+            ? 'All healthy'
+            : 'Needs data',
     bad: failing > 0,
   };
 });
@@ -71,7 +87,10 @@ const cardLink = computed(() => {
 onMounted(() => store.ensureLoaded());
 </script><template>
   <main class="screen">
-    <h1 class="title">Statistics</h1>
+    <header class="root-head">
+      <h1 class="title">Statistics</h1>
+      <SettingsButton compact />
+    </header>
 
     <div class="tabs" role="tablist" aria-label="Statistics view">
       <span class="tab-indicator" :style="{ '--i': activeIndex }" aria-hidden="true"></span>

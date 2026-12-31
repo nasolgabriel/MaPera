@@ -3,12 +3,12 @@ import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch 
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { useOnboardingStore } from '../stores/onboarding';
-import { useThemeStore } from '../stores/theme';
 import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
 import { useSwipeReveal } from '../composables/useSwipeReveal';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import DonutChart from '../components/DonutChart.vue';
 import DuesCard from '../components/DuesCard.vue';
+import SettingsButton from '../components/SettingsButton.vue';
 import SpendGraph from '../components/SpendGraph.vue';
 import TransactionRow, { type TransactionRowItem } from '../components/TransactionRow.vue';
 
@@ -33,7 +33,6 @@ import type { Transaction } from '../db/repositories/types';
 const router = useRouter();
 const store = useLedgerStore();
 const onboarding = useOnboardingStore();
-const theme = useThemeStore();
 
 const homeHintDismissed = ref(false);
 const showTourOffer = computed(
@@ -53,11 +52,10 @@ const showHomeHint = computed(
     !homeHintDismissed.value,
 );
 
-const SLICE_COLORS_LIGHT = ['#1E3A6E', '#3E7CB1', '#2B9377', '#D99B16', '#7A5EA8', '#526078'];
 const SLICE_COLORS_DARK = ['#7FA3E0', '#4BB3FD', '#4CC383', '#FFC93E', '#A78BFA', '#93A4BE'];
-const sliceColors = computed(() => (theme.resolved === 'dark' ? SLICE_COLORS_DARK : SLICE_COLORS_LIGHT));
-const uncategorizedColor = computed(() => (theme.resolved === 'dark' ? '#5A6885' : '#94A3B8'));
-const unspentColor = computed(() => (theme.resolved === 'dark' ? '#23314D' : '#E1E7F0'));
+const sliceColors = computed(() => SLICE_COLORS_DARK);
+const uncategorizedColor = computed(() => '#93A4BE');
+const unspentColor = computed(() => 'rgba(255, 255, 255, 0.14)');
 const UNCAT_KEY = '__uncategorized__';
 
 const categoryName = computed(() => new Map(store.categories.map((c) => [c.id, c.name])));
@@ -398,16 +396,19 @@ onBeforeUnmount(() => {
         />
       </Transition>
 
-      <button type="button" class="caps-pill" aria-label="Edit budget caps" @click="router.push('/caps')">
-        <CategoryIcon name="sliders" :size="15" :stroke-width="2" />
-        <span>Caps</span>
-      </button>
+      <div class="top-actions">
+        <button type="button" class="caps-pill" aria-label="Edit budget caps" @click="router.push('/caps')">
+          <CategoryIcon name="sliders" :size="15" :stroke-width="2" />
+          <span>Caps</span>
+        </button>
+        <SettingsButton compact />
+      </div>
     </header>
 
     <section v-if="showTourOffer" class="ui-card tour-offer" aria-label="Quick app guide">
       <div class="tour-offer-copy">
         <span class="tour-offer-title">Take a 1-minute tour?</span>
-        <span class="tour-offer-sub">Walk through the main screens and Hub button.</span>
+        <span class="tour-offer-sub">Walk through the main screens and navigation dock.</span>
       </div>
       <div class="tour-offer-actions">
         <button type="button" class="tour-offer-dismiss" @click="onboarding.skipTour(false)">Not now</button>
@@ -543,7 +544,7 @@ onBeforeUnmount(() => {
             @delete="remove(t.id)"
           />
           <li v-if="txnRows.length === 0" class="empty">
-            {{ filter === null ? 'No transactions yet. Tap + Log below to add one.' : 'Nothing recorded for this filter.' }}
+            {{ filter === null ? 'No transactions yet. Tap + below to add one.' : 'Nothing recorded for this filter.' }}
           </li>
         </ul>
       </div>
@@ -749,10 +750,61 @@ onBeforeUnmount(() => {
   border: 1px solid var(--color-border);
 }
 
+.top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .hero-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  background: linear-gradient(155deg, #16213A 0%, #1E3A6E 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #F8FAFC;
+}
+
+:root[data-theme='dark'] .hero-card {
+  background: linear-gradient(155deg, #16223B 0%, #0F172A 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hero-card .donut-pct-label,
+.hero-card .hero-heading {
+  color: #93A4BE;
+}
+
+.hero-card .donut-pct,
+.hero-card .hero-value {
+  color: #F8FAFC;
+}
+
+.hero-card .hero-value.over {
+  color: #F2746A;
+}
+
+.hero-card .hero-sub {
+  color: #DCE4F2;
+}
+
+.hero-card .safe-badge {
+  background: rgba(255, 201, 62, 0.16);
+  color: #FFC93E;
+}
+
+.hero-card .legend {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+.hero-card .legend-pill {
+  background: rgba(255, 255, 255, 0.08);
+  color: #E7ECF5;
+}
+
+.hero-card .legend-pill.active {
+  background: #FFC93E;
+  color: #16213A;
 }
 
 .hero-split {

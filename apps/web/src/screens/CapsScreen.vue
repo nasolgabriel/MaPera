@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import BudgetBar from '../components/BudgetBar.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import { formatMonthLong } from '../utils/dateFormat';
@@ -81,6 +82,7 @@ onMounted(() => store.ensureLoaded());
     <header class="screen-head">
       <BackButton to="/" label="Back to Budget" />
       <h1 class="title">Budgets · {{ monthLabel }}</h1>
+      <CloseButton />
     </header>
 
     <section v-if="store.capTotal > 0 && store.safeSpendToday !== null" class="safe-card">

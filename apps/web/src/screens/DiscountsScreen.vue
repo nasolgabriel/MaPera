@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
 import { isSavingsAccount } from '../domain/stats';
@@ -139,6 +140,7 @@ onMounted(async () => {
     <header class="screen-head">
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">Fare discounts</h1>
+      <CloseButton />
     </header>
 
     <section class="ui-group">

@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import { suggestedPrice } from '../domain/savedItems';
 import { formatPesoSpaced } from '../utils/money';
@@ -59,6 +60,7 @@ onMounted(() => store.ensureLoaded());
     <header class="screen-head">
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">Saved items</h1>
+      <CloseButton />
     </header>
 
     <p class="lede">

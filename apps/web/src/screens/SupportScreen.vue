@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue';
 import { shareOrDownloadBlob } from '../backup/fileTransfer';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import { openExternalUrl } from '../utils/externalLink';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import maribankQrUrl from '../assets/support/maribank-qr.png';
@@ -142,6 +143,7 @@ onBeforeUnmount(() => {
     <header class="screen-head">
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">Buy me a coffee</h1>
+      <CloseButton />
     </header>
 
     <section class="hero">

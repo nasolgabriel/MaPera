@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import { useReveal } from '../composables/useReveal';
 import SweepSheet from '../components/SweepSheet.vue';
 import { formatMonthLong as monthName } from '../utils/dateFormat';
@@ -58,6 +59,7 @@ onMounted(() => store.ensureLoaded());
     <header class="screen-head">
       <BackButton to="/savings" label="Back to Savings" />
       <h1 class="title">Growth</h1>
+      <CloseButton />
     </header>
 
     <section class="ui-group">

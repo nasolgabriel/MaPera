@@ -28,7 +28,18 @@ const TOOL_SHORTCUTS: readonly HubItem[] = [
   { routeName: 'lock', label: 'App Lock', icon: 'shield' },
 ];
 
-
+const MENU_CHILD_ROUTES = new Set([
+  'more',
+  'accounts',
+  'caps',
+  'growth',
+  'discounts',
+  'items',
+  'card',
+  'lock',
+  'backup',
+  'support',
+]);
 
 const NON_TEXT_INPUT_TYPES = new Set([
   'button',
@@ -46,6 +57,7 @@ const NON_TEXT_INPUT_TYPES = new Set([
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
+import { useNavStore } from '../stores/nav';
 import { registerDismiss, sheetOpen } from '../composables/useSheetGuard';
 import { isHubRoute } from '../router/backMap';
 import CategoryIcon from './CategoryIcon.vue';
@@ -53,6 +65,7 @@ import CategoryIcon from './CategoryIcon.vue';
 const router = useRouter();
 const route = useRoute();
 const store = useLedgerStore();
+const nav = useNavStore();
 
 function isTextInput(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -77,33 +90,58 @@ const visible = computed(
 );
 
 const open = ref(false);
-const highlighted = ref<string | null>(null);
 const pressing = ref(false);
 let holdTimer: number | undefined;
 let blurTimer: number | undefined;
-let bloomedThisPress = false;
+let heldThisPress = false;
 let unregisterHubDismiss: (() => void) | null = null;
 let baseViewportHeight = 0;
 let lastViewportWidth = 0;
+
+const holdEnabled = computed(() => nav.plusHoldAction !== 'none');
+
+const plusAriaLabel = computed(() => {
+  if (open.value) return 'Close navigation hub';
+  if (!holdEnabled.value) return 'Log a transaction.';
+  return `Log a transaction. Hold for ${nav.holdOption.label}.`;
+});
+
+const menuActive = computed(() => open.value || MENU_CHILD_ROUTES.has(String(route.name)));
 
 function isCurrent(routeName: string): boolean {
   return String(route.name) === routeName;
 }
 
-function destinationAt(x: number, y: number): string | null {
-  const el = document.elementFromPoint(x, y)?.closest('[data-route]');
-  return el?.getAttribute('data-route') ?? null;
+function tabActive(routeName: 'budget' | 'savings' | 'stats'): boolean {
+  return !open.value && String(route.name) === routeName;
 }
 
 function go(name: string): void {
   open.value = false;
-  highlighted.value = null;
   void router.push({ name });
 }
 
 function close(): void {
   open.value = false;
-  highlighted.value = null;
+}
+
+function toggleMenu(): void {
+  open.value = !open.value;
+}
+
+function triggerHoldAction(): void {
+  const option = nav.holdOption;
+  if (option.id === 'none') return;
+  navigator.vibrate?.(12);
+  if (option.id === 'hub') {
+    open.value = !open.value;
+    return;
+  }
+  if (option.routeName !== null) {
+    open.value = false;
+    if (String(route.name) === option.routeName) return;
+    void router.push({ name: option.routeName });
+  }
 }
 
 function onPointerDown(e: PointerEvent): void {
@@ -111,44 +149,37 @@ function onPointerDown(e: PointerEvent): void {
   window.clearTimeout(holdTimer);
   holdTimer = undefined;
   pressing.value = true;
-  bloomedThisPress = false;
+  heldThisPress = false;
   (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  if (!holdEnabled.value) return;
   holdTimer = window.setTimeout(() => {
     holdTimer = undefined;
-    if (!visible.value) return;
-    open.value = !open.value;
-    bloomedThisPress = true;
-    if (open.value) navigator.vibrate?.(12);
+    if (!visible.value || !pressing.value) return;
+    heldThisPress = true;
+    pressing.value = false;
+    triggerHoldAction();
   }, HOLD_MS);
 }
 
-function onPointerMove(e: PointerEvent): void {
-  if (!pressing.value || !open.value) return;
-  highlighted.value = destinationAt(e.clientX, e.clientY);
-}
-
-function onPointerUp(e: PointerEvent): void {
+function onPointerUp(): void {
   window.clearTimeout(holdTimer);
   holdTimer = undefined;
+  if (heldThisPress) {
+    heldThisPress = false;
+    pressing.value = false;
+    return;
+  }
   if (!pressing.value) return;
   pressing.value = false;
-  if (bloomedThisPress) {
-    const target = destinationAt(e.clientX, e.clientY);
-    if (target) go(target);
-    else highlighted.value = null;
-  } else if (open.value) {
-    close();
-  } else {
-    void router.push('/log');
-  }
+  if (open.value) close();
+  else void router.push('/log');
 }
 
 function onPointerCancel(): void {
   window.clearTimeout(holdTimer);
   holdTimer = undefined;
   pressing.value = false;
-  bloomedThisPress = false;
-  highlighted.value = null;
+  heldThisPress = false;
 }
 
 function onClick(e: MouseEvent): void {
@@ -202,12 +233,13 @@ watch(visible, (v) => {
     window.clearTimeout(holdTimer);
     holdTimer = undefined;
     pressing.value = false;
-    bloomedThisPress = false;
+    heldThisPress = false;
     close();
   }
 });
 
 onMounted(() => {
+  nav.hydrate();
   window.addEventListener('keydown', onKeydown);
   document.addEventListener('focusin', onFocusIn);
   document.addEventListener('focusout', onFocusOut);
@@ -231,7 +263,9 @@ onBeforeUnmount(() => {
   unregisterHubDismiss?.();
   unregisterHubDismiss = null;
 });
-</script><template>
+</script>
+
+<template>
   <div v-if="visible">
     <Transition name="hub-overlay">
       <div
@@ -256,7 +290,7 @@ onBeforeUnmount(() => {
                 :key="item.routeName"
                 type="button"
                 class="hub-tile"
-                :class="{ current: isCurrent(item.routeName), hot: highlighted === item.routeName }"
+                :class="{ current: isCurrent(item.routeName) }"
                 :data-route="item.routeName"
                 :aria-label="item.label"
                 @click="go(item.routeName)"
@@ -277,7 +311,7 @@ onBeforeUnmount(() => {
                 :key="item.routeName"
                 type="button"
                 class="hub-tile"
-                :class="{ current: isCurrent(item.routeName), hot: highlighted === item.routeName }"
+                :class="{ current: isCurrent(item.routeName) }"
                 :data-route="item.routeName"
                 :aria-label="item.label"
                 @click="go(item.routeName)"
@@ -298,7 +332,7 @@ onBeforeUnmount(() => {
                 :key="item.routeName"
                 type="button"
                 class="hub-tile"
-                :class="{ current: isCurrent(item.routeName), hot: highlighted === item.routeName }"
+                :class="{ current: isCurrent(item.routeName) }"
                 :data-route="item.routeName"
                 :aria-label="item.label"
                 @click="go(item.routeName)"
@@ -314,26 +348,82 @@ onBeforeUnmount(() => {
       </div>
     </Transition>
 
-    <div class="hub-wrap" data-tour-id="hub" :class="{ open }">
-      <button
-        class="hub"
-        :class="{ open, pressing: pressing && !open }"
-        :aria-label="open ? 'Close navigation hub' : 'Log a transaction. Hold for module navigation.'"
-        @pointerdown="onPointerDown"
-        @pointermove="onPointerMove"
-        @pointerup="onPointerUp"
-        @pointercancel="onPointerCancel"
-        @click="onClick"
-        @contextmenu.prevent
-      >
-        <svg class="hub-ring" viewBox="0 0 62 62" aria-hidden="true">
-          <circle class="hub-ring-fill" cx="31" cy="31" r="29.5" pathLength="100" />
-        </svg>
-        <span class="hub-icon-wrap" aria-hidden="true">
-          <CategoryIcon name="plus" :size="22" :stroke-width="2.5" class="hub-plus" />
-          <span class="hub-sub">Log</span>
-        </span>
-      </button>
+    <div class="dock-wrap" data-tour-id="hub" :class="{ open }">
+      <nav class="dock" aria-label="Primary navigation">
+        <button
+          type="button"
+          class="dock-tab"
+          :class="{ active: tabActive('budget') }"
+          data-dock-route="budget"
+          :aria-current="tabActive('budget') ? 'page' : undefined"
+          @click="go('budget')"
+        >
+          <CategoryIcon name="pie" :size="19" :stroke-width="tabActive('budget') ? 2.2 : 1.75" />
+          <span>Budget</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-tab"
+          :class="{ active: tabActive('savings') }"
+          data-dock-route="savings"
+          :aria-current="tabActive('savings') ? 'page' : undefined"
+          @click="go('savings')"
+        >
+          <CategoryIcon name="piggy" :size="19" :stroke-width="tabActive('savings') ? 2.2 : 1.75" />
+          <span>Savings</span>
+        </button>
+
+        <div class="dock-center" :class="{ pressing: pressing && !open && holdEnabled }">
+          <svg v-if="holdEnabled" class="hub-ring" viewBox="0 0 56 56" aria-hidden="true">
+            <circle
+              class="hub-ring-fill"
+              cx="28"
+              cy="28"
+              r="26"
+              pathLength="100"
+              transform="rotate(-90 28 28)"
+            />
+          </svg>
+          <button
+            type="button"
+            class="hub"
+            :class="[nav.plusStyle, { open, pressing: pressing && !open && holdEnabled }]"
+            :aria-label="plusAriaLabel"
+            @pointerdown="onPointerDown"
+            @pointerup="onPointerUp"
+            @pointercancel="onPointerCancel"
+            @click="onClick"
+            @contextmenu.prevent
+          >
+            <CategoryIcon name="plus" :size="22" :stroke-width="2.6" class="hub-plus" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="dock-tab"
+          :class="{ active: tabActive('stats') }"
+          data-dock-route="stats"
+          :aria-current="tabActive('stats') ? 'page' : undefined"
+          @click="go('stats')"
+        >
+          <CategoryIcon name="chart" :size="19" :stroke-width="tabActive('stats') ? 2.2 : 1.75" />
+          <span>Stats</span>
+        </button>
+
+        <button
+          type="button"
+          class="dock-tab"
+          :class="{ active: menuActive }"
+          data-dock-menu
+          :aria-expanded="open"
+          @click="toggleMenu"
+        >
+          <CategoryIcon name="grid" :size="19" :stroke-width="menuActive ? 2.2 : 1.75" />
+          <span>Menu</span>
+        </button>
+      </nav>
     </div>
   </div>
 </template>
@@ -346,7 +436,7 @@ onBeforeUnmount(() => {
   background: rgba(13, 19, 32, 0.95);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: calc(14px + var(--safe-top)) 16px calc(120px + var(--safe-bottom));
+  padding: calc(14px + var(--safe-top)) 16px calc(112px + var(--safe-bottom));
   display: flex;
   justify-content: center;
 }
@@ -450,18 +540,9 @@ onBeforeUnmount(() => {
   transform: scale(0.93);
 }
 
-.hub-tile.current .hub-circle,
-.hub-tile.hot .hub-circle {
+.hub-tile.current .hub-circle {
   background: #FFC93E;
   color: #131D33;
-}
-
-.hub-tile.hot .hub-circle {
-  transform: scale(1.08);
-  transition:
-    transform 180ms var(--ease-spring),
-    background-color 150ms ease,
-    color 150ms ease;
 }
 
 .hub-tile-label {
@@ -471,8 +552,7 @@ onBeforeUnmount(() => {
   color: #D6DFEE;
 }
 
-.hub-tile.current .hub-tile-label,
-.hub-tile.hot .hub-tile-label {
+.hub-tile.current .hub-tile-label {
   color: #FFC93E;
   font-weight: 700;
 }
@@ -527,74 +607,163 @@ onBeforeUnmount(() => {
   transition-delay: 0ms;
 }
 
-.hub-wrap {
+/* Bottom capsule dock */
+.dock-wrap {
   position: fixed;
-  bottom: calc(20px + var(--safe-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: calc(16px + var(--safe-bottom));
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: min(396px, calc(100% - 28px));
   z-index: 50;
-  width: 62px;
-  height: 62px;
+  pointer-events: none;
+}
+
+.dock {
+  pointer-events: auto;
+  width: 100%;
+  height: 64px;
+  padding: 7px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(30, 58, 110, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 12px 28px rgba(20, 30, 53, 0.14);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 58px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+}
+
+:root[data-theme='dark'] .dock {
+  background: rgba(20, 30, 51, 0.96);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 14px 32px rgba(0, 0, 0, 0.52);
+}
+
+.dock-tab {
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-textDim);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  box-sizing: border-box;
+  transition:
+    color var(--dur-press) var(--ease-standard),
+    background-color var(--dur-press) var(--ease-standard),
+    transform var(--dur-press) var(--ease-standard);
+}
+
+.dock-tab :deep(svg) {
+  display: block;
+  flex: none;
+}
+
+.dock-tab:active {
+  transform: scale(0.94);
+}
+
+.dock-tab.active {
+  background: rgba(30, 58, 110, 0.09);
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+:root[data-theme='dark'] .dock-tab.active {
+  background: rgba(127, 163, 224, 0.14);
+  color: var(--color-primary);
+}
+
+.dock-center {
+  position: relative;
+  width: 58px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
 }
 
 .hub {
-  position: absolute;
-  inset: 0;
-  min-width: 0;
-  min-height: 0;
+  position: relative;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  margin: 0;
   padding: 0;
+  line-height: 0;
   border-radius: 50%;
-  background: #152039;
-  border: 1.5px solid rgba(255, 201, 62, 0.28);
-  box-shadow:
-    0 0 14px rgba(255, 201, 62, 0.14),
-    0 10px 26px rgba(16, 23, 37, 0.32);
-  color: #FFFFFF;
+  border: 1.5px solid transparent;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   touch-action: none;
+  transform-origin: center;
   transition:
     transform var(--dur-press) var(--ease-standard),
-    background-color 180ms ease,
-    border-color 180ms ease,
-    box-shadow 180ms ease;
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.hub.gold {
+  background: var(--color-accent);
+  color: var(--color-onAccent);
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(246, 181, 30, 0.28);
+}
+
+.hub.navy {
+  background: #243350;
+  color: #FFC93E;
+  border-color: rgba(255, 201, 62, 0.42);
+  box-shadow: 0 4px 12px rgba(10, 15, 26, 0.28);
 }
 
 .hub.open {
   background: #243350;
-  border-color: rgba(255, 201, 62, 0.38);
-  box-shadow:
-    0 0 0 6px rgba(255, 201, 62, 0.09),
-    0 0 22px rgba(255, 201, 62, 0.2),
-    0 10px 26px rgba(0, 0, 0, 0.42);
+  color: #F8FAFC;
+  border-color: rgba(255, 201, 62, 0.45);
 }
 
-.hub:active {
-  transform: scale(0.93);
-}
-
+.hub:active,
 .hub.pressing {
-  transform: scale(0.92);
-  border-color: rgba(255, 201, 62, 0.55);
-  box-shadow:
-    0 0 18px rgba(255, 201, 62, 0.32),
-    0 8px 20px rgba(16, 23, 37, 0.38);
+  transform: scale(0.93);
 }
 
 .hub-ring {
   position: absolute;
-  inset: -1.5px;
-  width: calc(100% + 3px);
-  height: calc(100% + 3px);
+  top: -4px;
+  left: 1px;
+  width: 56px;
+  height: 56px;
   pointer-events: none;
-  transform: rotate(-90deg);
+  z-index: 2;
 }
 
 .hub-ring-fill {
   fill: none;
-  stroke: #FFC93E;
-  stroke-width: 3;
+  stroke: var(--color-accent);
+  stroke-width: 2.75;
   stroke-linecap: round;
   stroke-dasharray: 100;
   stroke-dashoffset: 100;
@@ -602,67 +771,32 @@ onBeforeUnmount(() => {
   transition: none;
 }
 
-.hub.pressing .hub-ring-fill {
+.dock-center.pressing .hub-ring-fill {
   opacity: 1;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 350ms linear;
 }
 
-.hub-icon-wrap {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-}
-
 .hub-plus {
-  color: #FFC93E;
-  transform: translateY(-5px);
+  display: block;
+  flex: none;
   transform-origin: center;
-  transition:
-    transform 240ms var(--ease-out-expo),
-    color 240ms var(--ease-out-expo);
+  transition: transform 200ms var(--ease-out-expo);
 }
 
 .hub.open .hub-plus {
-  transform: translateY(0) rotate(45deg);
-  color: #F8FAFC;
-}
-
-.hub-sub {
-  position: absolute;
-  bottom: 11px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.86);
-  transition:
-    opacity 160ms var(--ease-out-expo),
-    transform 160ms var(--ease-out-expo);
-}
-
-.hub.open .hub-sub {
-  opacity: 0;
-  transform: translateY(4px) scale(0.8);
+  transform: rotate(45deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock-tab:active,
   .hub.pressing,
   .hub:active,
   .hub-tile:active .hub-circle,
-  .hub-tile.hot .hub-circle,
   .hub-dismiss:active,
   .hub-overlay-enter-from .hub-sheet,
   .hub-overlay-leave-to .hub-sheet,
-  .hub-overlay-enter-from .hub-group,
-  .hub.open .hub-sub {
+  .hub-overlay-enter-from .hub-group {
     transform: none !important;
   }
 
@@ -674,15 +808,10 @@ onBeforeUnmount(() => {
     transition: none !important;
   }
 
-  .hub-overlay-enter-active,
-  .hub-overlay-leave-active,
-  .hub-overlay-enter-active .hub-sheet,
-  .hub-overlay-leave-active .hub-sheet,
-  .hub-overlay-enter-active .hub-group,
+  .dock-tab,
   .hub,
   .hub-ring-fill,
   .hub-plus,
-  .hub-sub,
   .hub-circle,
   .hub-dismiss {
     transition-property: opacity, background-color, color, border-color !important;

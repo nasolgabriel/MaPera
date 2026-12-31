@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { exportTransactionsCsvFile } from '../backup/fileTransfer';
 import { openExternalUrl } from '../utils/externalLink';
 import BrandMark from '../components/BrandMark.vue';
 import CategoryIcon from '../components/CategoryIcon.vue';
+import SelectSheet, { type SelectOption } from '../components/SelectSheet.vue';
+import { PLUS_HOLD_OPTIONS, type PlusHoldAction, type PlusStyle } from '../navigation/navSettings';
 import { useLedgerStore } from '../stores/ledger';
+import { useNavStore } from '../stores/nav';
 import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
 import type { ThemePreference } from '../theme/tokens';
@@ -13,15 +16,34 @@ import type { ThemePreference } from '../theme/tokens';
 const PRIVACY_POLICY_URL = 'https://mapera-privacy.vercel.app';
 
 const store = useLedgerStore();
+const nav = useNavStore();
 const onboarding = useOnboardingStore();
 const theme = useThemeStore();
 const csvNotice = ref<string | null>(null);
+const pickingHoldShortcut = ref(false);
 
 const THEMES: Array<{ value: ThemePreference; label: string }> = [
   { value: 'system', label: 'System' },
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
 ];
+
+const PLUS_STYLES: Array<{ value: PlusStyle; label: string }> = [
+  { value: 'gold', label: 'Gold' },
+  { value: 'navy', label: 'Navy' },
+];
+
+const holdOptions = computed<SelectOption[]>(() =>
+  PLUS_HOLD_OPTIONS.map((o) => ({
+    value: o.id,
+    label: o.label,
+    subtitle: o.subtitle,
+  })),
+);
+
+function onSelectHoldAction(value: string): void {
+  nav.setPlusHoldAction(value as PlusHoldAction);
+}
 
 async function exportCsv(): Promise<void> {
   csvNotice.value = null;
@@ -133,6 +155,51 @@ function openPrivacyPolicy(event: MouseEvent): Promise<void> {
 
     <section class="ui-group">
       <div class="ui-group-head">
+        <h2 class="ui-group-title">Navigation</h2>
+      </div>
+      <div class="ui-card-flush ui-divider-list">
+        <div class="nav-row">
+          <span class="row-lead">
+            <span class="ui-icon-circle plus-preview" :class="nav.plusStyle">
+              <CategoryIcon name="plus" :size="18" :stroke-width="2.5" />
+            </span>
+            <span class="row-title">+ Button style</span>
+          </span>
+          <div class="theme-pills" role="group" aria-label="Plus button style">
+            <button
+              v-for="opt in PLUS_STYLES"
+              :key="opt.value"
+              type="button"
+              class="theme-pill"
+              :class="{ active: nav.plusStyle === opt.value }"
+              :aria-pressed="nav.plusStyle === opt.value"
+              @click="nav.setPlusStyle(opt.value)"
+            >
+              {{ opt.label }}
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          class="row"
+          aria-label="Choose hold shortcut"
+          @click="pickingHoldShortcut = true"
+        >
+          <span class="row-lead">
+            <span class="ui-icon-circle"><CategoryIcon :name="nav.holdOption.icon" :size="19" /></span>
+            <span class="row-copy">
+              <span class="row-title">+ Hold shortcut</span>
+              <span class="row-sub">Hold 350ms to open {{ nav.holdOption.label }}</span>
+            </span>
+          </span>
+          <span class="shortcut-badge">{{ nav.holdOption.label }}</span>
+        </button>
+      </div>
+    </section>
+
+    <section class="ui-group">
+      <div class="ui-group-head">
         <h2 class="ui-group-title">Security &amp; Data</h2>
       </div>
       <nav class="ui-card-flush ui-divider-list" aria-label="Security and data">
@@ -218,6 +285,17 @@ function openPrivacyPolicy(event: MouseEvent): Promise<void> {
     </section>
 
     <p v-if="csvNotice !== null" class="notice">{{ csvNotice }}</p>
+
+    <Transition name="sheet">
+      <SelectSheet
+        v-if="pickingHoldShortcut"
+        :model-value="nav.plusHoldAction"
+        :options="holdOptions"
+        title="+ Hold shortcut"
+        @update:model-value="onSelectHoldAction"
+        @close="pickingHoldShortcut = false"
+      />
+    </Transition>
   </main>
 </template>
 
@@ -338,6 +416,39 @@ function openPrivacyPolicy(event: MouseEvent): Promise<void> {
 .theme-pill.active {
   background: var(--color-primary);
   color: var(--color-onPrimary);
+}
+
+.nav-row {
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.plus-preview.gold {
+  background: var(--color-accent);
+  color: var(--color-onAccent);
+}
+
+.plus-preview.navy {
+  background: #1B2844;
+  color: #FFC93E;
+  border: 1.5px solid rgba(255, 201, 62, 0.45);
+}
+
+.shortcut-badge {
+  flex: none;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .chevron {
