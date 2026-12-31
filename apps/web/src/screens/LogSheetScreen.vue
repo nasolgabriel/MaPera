@@ -277,7 +277,34 @@ onMounted(async () => {
   const editId = typeof route.query.txn === 'string' ? route.query.txn : null;
   const txn = editId ? store.transactions.find((t) => t.id === editId) : undefined;
   if (!txn) {
+    if (route.query.kind === 'saving') {
+      kind.value = 'saving';
+    }
     applyDefaults();
+    if (kind.value === 'saving' && typeof route.query.to === 'string') {
+      const target = activeAccounts.value.find((a) => a.id === route.query.to);
+      if (target) {
+        toAccountId.value = target.id;
+        const currentFrom = activeAccounts.value.find((a) => a.id === accountId.value);
+        if (
+          accountId.value === null ||
+          accountId.value === target.id ||
+          currentFrom?.type === 'credit_card'
+        ) {
+          accountId.value =
+            regularAccounts.value.find((a) => a.type !== 'credit_card' && a.id !== target.id)?.id ??
+            activeAccounts.value.find((a) => a.type !== 'credit_card' && a.id !== target.id)?.id ??
+            activeAccounts.value.find((a) => a.id !== target.id)?.id ??
+            null;
+        }
+      }
+    }
+    if (typeof route.query.amount === 'string' && /^\d+$/.test(route.query.amount)) {
+      const parsedAmount = Number(route.query.amount);
+      if (Number.isSafeInteger(parsedAmount) && parsedAmount > 0) {
+        amountInput.value = inputFromCentavos(parsedAmount);
+      }
+    }
     date.value = store.today;
     return;
   }

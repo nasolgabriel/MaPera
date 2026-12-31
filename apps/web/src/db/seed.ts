@@ -9,6 +9,8 @@ import { createSavedItemsRepo } from './repositories/savedItemsRepo';
 import { createSplitPresetsRepo } from './repositories/splitPresetsRepo';
 import { createTransactionsRepo } from './repositories/transactionsRepo';
 import type { RecurringTemplate } from '../domain/dues';
+import { serializeRewardConfig } from '../domain/rewards';
+import { findRewardPreset } from '../data/cardRewardPresets';
 import type { SplitBucket } from '../domain/split';
 import type { Transaction } from './repositories/types';
 
@@ -20,10 +22,12 @@ export async function seed(db: SqlDriver): Promise<void> {
   await accounts.create({
     id: 'acc-cash', name: 'Cash', type: 'cash', starting_balance: 0, essence_color: '#1E3A6E',
     archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+    sheen_color: null, reward_config: null,
   });
   await accounts.create({
     id: 'acc-bank', name: 'BPI', type: 'bank', starting_balance: 0, essence_color: '#0D7A3F',
     archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+    sheen_color: null, reward_config: null,
   });
 
   await categories.create({ id: 'cat-salary', name: 'Salary', icon: 'briefcase', kind: 'income', sort_order: 0 });
@@ -92,12 +96,14 @@ async function seedSavings(db: SqlDriver): Promise<void> {
     await accounts.create({
       id: 'acc-maya', name: 'Maya', type: 'ewallet', starting_balance: 620000, essence_color: '#E8641B',
       archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+      sheen_color: null, reward_config: null,
     });
   }
   if ((await accounts.getById('acc-mp2')) === null) {
     await accounts.create({
       id: 'acc-mp2', name: 'MP2 Pag-IBIG', type: 'investment', starting_balance: 1200000, essence_color: '#7A3FD0',
       archived: false, credit_limit: null, statement_day: null, due_day: null, points_rate: null,
+      sheen_color: null, reward_config: null,
     });
   }
 
@@ -195,9 +201,12 @@ async function seedInvestments(db: SqlDriver): Promise<void> {
 async function seedCreditCard(db: SqlDriver): Promise<void> {
   const accounts = createAccountsRepo(db);
   if ((await accounts.getById('acc-rcbc')) !== null) return;
+  const rcbcPreset = findRewardPreset('rcbc-flex');
   await accounts.create({
     id: 'acc-rcbc', name: 'RCBC Flex', type: 'credit_card', starting_balance: 0, essence_color: '#B3282D',
     archived: false, credit_limit: 3000000, statement_day: 15, due_day: 5, points_rate: 2500,
+    sheen_color: '#FFE08A',
+    reward_config: rcbcPreset ? serializeRewardConfig(rcbcPreset.config) : null,
   });
 
   const categories = createCategoriesRepo(db);

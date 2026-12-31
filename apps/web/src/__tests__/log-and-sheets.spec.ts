@@ -418,4 +418,79 @@ describe('M7 UI, pickers & validation regressions', () => {
     expect(wrapper.find('.yearly').text()).toBe('You saved ₱ 2.25 with discounts this year')
     wrapper.unmount()
   })
+
+  it('R3: prefills LogSheet from ?kind=saving&to=<cardId>&amount=<centavos>, keeps Saving tab label, and rejects malformed query values', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const accountsRepo = createAccountsRepo(dbRef.current)
+    await accountsRepo.create({
+      id: 'acc-rcbc',
+      name: 'RCBC Flex',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#B3282D',
+      archived: false,
+      credit_limit: 3000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: 2500,
+    })
+    await accountsRepo.create({
+      id: 'acc-archived-card',
+      name: 'Old Card',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#1E3A6E',
+      archived: true,
+      credit_limit: 3000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: null,
+    })
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/log?kind=saving&to=acc-rcbc&amount=489050')
+    await flushPromises()
+
+    const savingTab = wrapper.findAll('button[role="tab"]').find((b) => b.text().trim() === 'Saving')!
+    expect(savingTab.exists()).toBe(true)
+    expect(savingTab.attributes('aria-selected')).toBe('true')
+    expect(wrapper.find('[aria-label="From account"]').text()).toContain('Cash')
+    expect(wrapper.find('[aria-label="To account"]').text()).toContain('RCBC Flex')
+    expect(wrapper.find('.amount-display').text()).toContain('4,890.50')
+
+    await wrapper.find('.save').trigger('click')
+    await flushPromises()
+
+    const txns = await createTransactionsRepo(dbRef.current).list()
+    expect(
+      txns.some(
+        (t) =>
+          t.kind === 'transfer' &&
+          t.account_id === 'acc-cash' &&
+          t.to_account_id === 'acc-rcbc' &&
+          t.amount === 489050,
+      ),
+    ).toBe(true)
+
+    // Invalid/malformed ?amount= values and archived/missing ?to= IDs are ignored safely
+    for (const badAmount of ['1e5', '0', '-100', '12.5', 'abc']) {
+      await router.push('/')
+      await flushPromises()
+      await router.push(`/log?kind=saving&to=acc-archived-card&amount=${badAmount}`)
+      await flushPromises()
+
+      expect(wrapper.find('.amount-display').text()).toContain('₱0.00')
+      expect(wrapper.find('[aria-label="To account"]').text()).not.toContain('Old Card')
+    }
+
+    await router.push('/')
+    await flushPromises()
+    await router.push('/log?kind=saving&to=does-not-exist&amount=50000')
+    await flushPromises()
+    expect(wrapper.find('.amount-display').text()).toContain('500.00')
+    expect(wrapper.find('[aria-label="To account"]').text()).not.toContain('does-not-exist')
+
+    wrapper.unmount()
+  })
 })
