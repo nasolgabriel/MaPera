@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 4;
 
 export const CREATE_TABLES_SQL = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -11,7 +11,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   credit_limit INTEGER,
   statement_day INTEGER,
   due_day INTEGER,
-  points_rate INTEGER
+  points_rate INTEGER,
+  sheen_color TEXT,
+  reward_config TEXT
 );
 
 CREATE TABLE IF NOT EXISTS categories (
@@ -107,5 +109,17 @@ CREATE TABLE IF NOT EXISTS sweeps (
   transaction_id TEXT NOT NULL REFERENCES transactions(id)
 );
 
+CREATE TABLE IF NOT EXISTS balance_adjustments (
+  id TEXT PRIMARY KEY,
+  account_id TEXT NOT NULL REFERENCES accounts(id),
+  date TEXT NOT NULL,
+  previous_balance INTEGER NOT NULL,
+  actual_balance INTEGER NOT NULL,
+  delta INTEGER NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('interest','fee_tax','cash_count','correction','other')),
+  note TEXT
+);
+
 CREATE INDEX IF NOT EXISTS idx_transactions_date ON transactions(date DESC);
+CREATE INDEX IF NOT EXISTS idx_balance_adjustments_account_date ON balance_adjustments(account_id, date DESC);
 `;

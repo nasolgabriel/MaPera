@@ -39,6 +39,8 @@ export async function seedStarterDefaults(db: SqlDriver): Promise<void> {
         statement_day: null,
         due_day: null,
         points_rate: null,
+        sheen_color: null,
+        reward_config: null,
       },
       { skipUniqueCheck: true },
     );

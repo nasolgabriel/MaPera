@@ -1,5 +1,7 @@
 import type {
   Account,
+  AdjustmentReason,
+  BalanceAdjustment,
   Budget,
   Category,
   DiscountLog,
@@ -28,6 +30,7 @@ export interface LedgerSnapshot {
   investment_values: InvestmentValue[];
   discount_logs: DiscountLog[];
   sweeps: Sweep[];
+  balance_adjustments?: BalanceAdjustment[];
 }
 
 export interface BackupPayload {
@@ -51,6 +54,7 @@ export interface BackupSummary {
   investment_values: number;
   discount_logs: number;
   sweeps: number;
+  balance_adjustments?: number;
 }
 
 export type BackupParseResult =
@@ -62,6 +66,7 @@ const CATEGORY_KINDS = new Set(['expense', 'income']);
 const TXN_KINDS = new Set(['expense', 'income', 'transfer']);
 const RECURRING_KINDS = new Set(['subscription', 'loan', 'bill', 'transfer']);
 const RECURRING_FREQS = new Set(['monthly', 'custom']);
+const ADJUSTMENT_REASONS = new Set(['interest', 'fee_tax', 'cash_count', 'correction', 'other']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
@@ -106,7 +111,11 @@ export function buildBackupPayload(snapshot: LedgerSnapshot, exportedAt: string)
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt,
     tables: {
-      accounts: snapshot.accounts.map((a) => ({ ...a })),
+      accounts: snapshot.accounts.map((a) => ({
+        ...a,
+        sheen_color: a.sheen_color ?? null,
+        reward_config: a.reward_config ?? null,
+      })),
       categories: snapshot.categories.map((c) => ({ ...c })),
       transactions: snapshot.transactions.map((t) => ({ ...t })),
       budgets: snapshot.budgets.map((b) => ({ ...b })),
@@ -117,6 +126,7 @@ export function buildBackupPayload(snapshot: LedgerSnapshot, exportedAt: string)
       investment_values: snapshot.investment_values.map((v) => ({ ...v })),
       discount_logs: snapshot.discount_logs.map((d) => ({ ...d })),
       sweeps: snapshot.sweeps.map((s) => ({ ...s })),
+      balance_adjustments: (snapshot.balance_adjustments ?? []).map((a) => ({ ...a })),
     },
   };
 }
@@ -209,7 +219,9 @@ export function parseBackupPayload(raw: string): BackupParseResult {
       !isNullableInt(row.credit_limit) ||
       !isNullableInt(row.statement_day) ||
       !isNullableInt(row.due_day) ||
-      !isNullableInt(row.points_rate)
+      !isNullableInt(row.points_rate) ||
+      (row.sheen_color !== undefined && !isNullableString(row.sheen_color)) ||
+      (row.reward_config !== undefined && !isNullableString(row.reward_config))
     ) {
       return { ok: false, error: 'Invalid account record in backup.' };
     }
@@ -224,6 +236,8 @@ export function parseBackupPayload(raw: string): BackupParseResult {
       statement_day: row.statement_day,
       due_day: row.due_day,
       points_rate: row.points_rate,
+      sheen_color: row.sheen_color ?? null,
+      reward_config: row.reward_config ?? null,
     });
   }
 
@@ -473,6 +487,49 @@ export function parseBackupPayload(raw: string): BackupParseResult {
     sweeps.push({ id: row.id, month: row.month, transaction_id: row.transaction_id });
   }
 
+  const rawAdjustments = parsed.tables.balance_adjustments;
+  const balance_adjustments: BalanceAdjustment[] = [];
+  if (rawAdjustments !== undefined) {
+    if (!Array.isArray(rawAdjustments)) {
+      return { ok: false, error: 'Invalid "balance_adjustments" table in backup.' };
+    }
+    const adjIdCheck = collectIds(rawAdjustments, 'balance_adjustments');
+    if (!adjIdCheck.ok) return adjIdCheck;
+    for (const row of rawAdjustments) {
+      if (
+        !isRecord(row) ||
+        !isNonEmptyString(row.id) ||
+        !isNonEmptyString(row.account_id) ||
+        typeof row.date !== 'string' ||
+        !DATE_RE.test(row.date) ||
+        !isSafeInt(row.previous_balance) ||
+        !isSafeInt(row.actual_balance) ||
+        !isSafeInt(row.delta) ||
+        typeof row.reason !== 'string' ||
+        !ADJUSTMENT_REASONS.has(row.reason) ||
+        !isNullableString(row.note)
+      ) {
+        return { ok: false, error: 'Invalid balance adjustment record in backup.' };
+      }
+      if (!accountIds.has(row.account_id)) {
+        return {
+          ok: false,
+          error: `Balance adjustment "${row.id}" references missing account.`,
+        };
+      }
+      balance_adjustments.push({
+        id: row.id,
+        account_id: row.account_id,
+        date: row.date,
+        previous_balance: row.previous_balance,
+        actual_balance: row.actual_balance,
+        delta: row.delta,
+        reason: row.reason as AdjustmentReason,
+        note: row.note,
+      });
+    }
+  }
+
   const payload: BackupPayload = {
     format: BACKUP_FORMAT,
     version: BACKUP_VERSION,
@@ -490,6 +547,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
       investment_values,
       discount_logs,
       sweeps,
+      balance_adjustments,
     },
   };
 
@@ -509,6 +567,7 @@ export function parseBackupPayload(raw: string): BackupParseResult {
       investment_values: investment_values.length,
       discount_logs: discount_logs.length,
       sweeps: sweeps.length,
+      balance_adjustments: balance_adjustments.length,
     },
   };
 }

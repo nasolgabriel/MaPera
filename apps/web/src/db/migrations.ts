@@ -56,6 +56,42 @@ export const MIGRATIONS: readonly Migration[] = [
       await db.run('CREATE INDEX IF NOT EXISTS idx_sweeps_txn ON sweeps(transaction_id)');
     },
   },
+  {
+    version: 3,
+    name: 'add_account_sheen_and_rewards',
+    async up(db) {
+      const cols = new Set(
+        (await db.query<{ name: string }>('PRAGMA table_info(accounts)')).map((r) => r.name),
+      );
+      if (!cols.has('sheen_color')) {
+        await db.run('ALTER TABLE accounts ADD COLUMN sheen_color TEXT');
+      }
+      if (!cols.has('reward_config')) {
+        await db.run('ALTER TABLE accounts ADD COLUMN reward_config TEXT');
+      }
+    },
+  },
+  {
+    version: 4,
+    name: 'add_balance_adjustments',
+    async up(db) {
+      await db.run(`
+        CREATE TABLE IF NOT EXISTS balance_adjustments (
+          id TEXT PRIMARY KEY,
+          account_id TEXT NOT NULL REFERENCES accounts(id),
+          date TEXT NOT NULL,
+          previous_balance INTEGER NOT NULL,
+          actual_balance INTEGER NOT NULL,
+          delta INTEGER NOT NULL,
+          reason TEXT NOT NULL CHECK (reason IN ('interest','fee_tax','cash_count','correction','other')),
+          note TEXT
+        )
+      `);
+      await db.run(
+        'CREATE INDEX IF NOT EXISTS idx_balance_adjustments_account_date ON balance_adjustments(account_id, date DESC)',
+      );
+    },
+  },
 ];
 
 export async function getAppliedSchemaVersion(db: SqlDriver): Promise<number> {

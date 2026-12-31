@@ -10,7 +10,12 @@ export function normalizeAccountName(name: string): string {
 }
 
 function toAccount(row: Row): Account {
-  return { ...row, archived: !!row.archived };
+  return {
+    ...row,
+    archived: !!row.archived,
+    sheen_color: row.sheen_color ?? null,
+    reward_config: row.reward_config ?? null,
+  };
 }
 
 async function assertUniqueActiveName(db: SqlDriver, account: Account): Promise<void> {
@@ -33,9 +38,22 @@ export function createAccountsRepo(db: SqlDriver) {
         await assertUniqueActiveName(db, a);
       }
       await db.run(
-        `INSERT INTO accounts (id, name, type, starting_balance, essence_color, archived, credit_limit, statement_day, due_day, points_rate)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [a.id, a.name, a.type, a.starting_balance, a.essence_color, a.archived ? 1 : 0, a.credit_limit, a.statement_day, a.due_day, a.points_rate],
+        `INSERT INTO accounts (id, name, type, starting_balance, essence_color, archived, credit_limit, statement_day, due_day, points_rate, sheen_color, reward_config)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          a.id,
+          a.name,
+          a.type,
+          a.starting_balance,
+          a.essence_color,
+          a.archived ? 1 : 0,
+          a.credit_limit,
+          a.statement_day,
+          a.due_day,
+          a.points_rate,
+          a.sheen_color ?? null,
+          a.reward_config ?? null,
+        ],
       );
     },
     async getById(id: string): Promise<Account | null> {
@@ -52,8 +70,21 @@ export function createAccountsRepo(db: SqlDriver) {
       }
       await db.run(
         `UPDATE accounts SET name = ?, type = ?, starting_balance = ?, essence_color = ?, archived = ?,
-         credit_limit = ?, statement_day = ?, due_day = ?, points_rate = ? WHERE id = ?`,
-        [a.name, a.type, a.starting_balance, a.essence_color, a.archived ? 1 : 0, a.credit_limit, a.statement_day, a.due_day, a.points_rate, a.id],
+         credit_limit = ?, statement_day = ?, due_day = ?, points_rate = ?, sheen_color = ?, reward_config = ? WHERE id = ?`,
+        [
+          a.name,
+          a.type,
+          a.starting_balance,
+          a.essence_color,
+          a.archived ? 1 : 0,
+          a.credit_limit,
+          a.statement_day,
+          a.due_day,
+          a.points_rate,
+          a.sheen_color ?? null,
+          a.reward_config ?? null,
+          a.id,
+        ],
       );
     },
     async remove(id: string): Promise<void> {

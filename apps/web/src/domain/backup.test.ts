@@ -201,4 +201,108 @@ describe('domain/backup', () => {
     );
     expect(csv).toContain('2026-07-17,expense,499.00,49900,Old E-Wallet,,Food,Legacy Plan,rec-archived,,');
   });
+
+  it('round-trips v3 accounts with non-null sheen_color and reward_config', () => {
+    const snap = sampleSnapshot();
+    const rewardJson = JSON.stringify({
+      preset_id: 'maya-black',
+      kind: 'miles',
+      unit_label: 'Maya Miles',
+      earn_rate_centavos: 4000,
+      cashback_bps: null,
+      monthly_cap: null,
+      category_rules: [],
+    });
+    snap.accounts.push({
+      id: 'acc-maya-cc',
+      name: 'Maya Black',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#1C222D',
+      archived: false,
+      credit_limit: 10000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: 4000,
+      sheen_color: '#FFE08A',
+      reward_config: rewardJson,
+    });
+
+    const payload = buildBackupPayload(snap, '2026-07-21T08:00:00.000Z');
+    const parsed = parseBackupPayload(JSON.stringify(payload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    const cc = parsed.payload.tables.accounts.find((a) => a.id === 'acc-maya-cc');
+    expect(cc?.sheen_color).toBe('#FFE08A');
+    expect(cc?.reward_config).toBe(rewardJson);
+  });
+
+  it('restores legacy pre-v3 backups missing sheen_color and reward_config keys with null defaults', () => {
+    const legacyPayload = {
+      format: BACKUP_FORMAT,
+      version: BACKUP_VERSION,
+      schemaVersion: 1,
+      exportedAt: '2026-06-01T00:00:00.000Z',
+      tables: {
+        accounts: [
+          {
+            id: 'acc-legacy',
+            name: 'BPI Blue',
+            type: 'credit_card',
+            starting_balance: -150000,
+            essence_color: '#1E3A6E',
+            archived: false,
+            credit_limit: 5000000,
+            statement_day: 20,
+            due_day: 10,
+            points_rate: 3500,
+          },
+        ],
+        categories: [],
+        transactions: [],
+        budgets: [],
+        goals: [],
+        recurring: [],
+        saved_items: [],
+        split_presets: [],
+        investment_values: [],
+        discount_logs: [],
+        sweeps: [],
+      },
+    };
+
+    const parsed = parseBackupPayload(JSON.stringify(legacyPayload));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+
+    expect(parsed.payload.tables.accounts[0]).toMatchObject({
+      id: 'acc-legacy',
+      points_rate: 3500,
+      sheen_color: null,
+      reward_config: null,
+    });
+  });
+
+  it('rejects backups with non-string/non-null sheen_color or reward_config', () => {
+    const base = buildBackupPayload(sampleSnapshot(), '2026-07-21T08:00:00.000Z');
+
+    for (const badValue of [123, true, { hex: '#FFFFFF' }, ['#FFFFFF']]) {
+      const badSheen = structuredClone(base) as unknown as {
+        tables: { accounts: Record<string, unknown>[] };
+      };
+      badSheen.tables.accounts[0]!.sheen_color = badValue;
+      const resSheen = parseBackupPayload(JSON.stringify(badSheen));
+      expect(resSheen.ok).toBe(false);
+      if (!resSheen.ok) expect(resSheen.error).toBe('Invalid account record in backup.');
+
+      const badReward = structuredClone(base) as unknown as {
+        tables: { accounts: Record<string, unknown>[] };
+      };
+      badReward.tables.accounts[0]!.reward_config = badValue;
+      const resReward = parseBackupPayload(JSON.stringify(badReward));
+      expect(resReward.ok).toBe(false);
+      if (!resReward.ok) expect(resReward.error).toBe('Invalid account record in backup.');
+    }
+  });
 });

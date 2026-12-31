@@ -9,6 +9,8 @@ export interface Account {
   statement_day: number | null;
   due_day: number | null;
   points_rate: number | null;
+  sheen_color?: string | null;
+  reward_config?: string | null;
 }
 
 export interface Category {
@@ -94,4 +96,17 @@ export interface Sweep {
   id: string;
   month: string;
   transaction_id: string;
+}
+
+export type AdjustmentReason = 'interest' | 'fee_tax' | 'cash_count' | 'correction' | 'other';
+
+export interface BalanceAdjustment {
+  id: string;
+  account_id: string;
+  date: string;
+  previous_balance: number;
+  actual_balance: number;
+  delta: number;
+  reason: AdjustmentReason;
+  note: string | null;
 }
