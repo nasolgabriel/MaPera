@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyTheme, dark, essenceColors, light, resolveTheme } from './tokens'
+import { applyTheme, dark, essenceColors, light, resolveTheme, sheenColors } from './tokens'
 
 describe('theme tokens (§5 · DESIGN-01)', () => {
   it('light palette matches the spec', () => {
@@ -41,7 +41,12 @@ describe('theme tokens (§5 · DESIGN-01)', () => {
   })
 
   it('enforces the flat-color invariant with zero gradients', () => {
-    const allPaletteValues = [...Object.values(light), ...Object.values(dark), ...essenceColors]
+    const allPaletteValues = [
+      ...Object.values(light),
+      ...Object.values(dark),
+      ...essenceColors,
+      ...sheenColors,
+    ]
     for (const value of allPaletteValues) {
       expect(value).toMatch(/^#[0-9A-F]{6}$/i)
       expect(value.toLowerCase()).not.toContain('gradient')
@@ -55,7 +60,7 @@ describe('theme tokens (§5 · DESIGN-01)', () => {
     expect(resolveTheme('system', false)).toBe('light')
   })
 
-  it('offers exactly the 6 decided essence colors', () => {
+  it('offers 12 curated essence colors preserving the original 6 indices (0..5)', () => {
     expect(essenceColors).toEqual([
       '#B3282D',
       '#1E3A6E',
@@ -63,6 +68,23 @@ describe('theme tokens (§5 · DESIGN-01)', () => {
       '#F6B51E',
       '#7A3FD0',
       '#E8641B',
+      '#1C222D',
+      '#0E7490',
+      '#BE185D',
+      '#2563EB',
+      '#9A5B2F',
+      '#5B687C',
+    ])
+  })
+
+  it('offers 6 curated metallic sheen colors starting with Frost Silver', () => {
+    expect(sheenColors).toEqual([
+      '#FFFFFF',
+      '#FFE08A',
+      '#FBCFE8',
+      '#BAE6FD',
+      '#A7F3D0',
+      '#FDBA74',
     ])
   })
 

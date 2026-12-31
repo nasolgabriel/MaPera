@@ -55,7 +55,24 @@ function oklabToRgb(lab: [number, number, number]): [number, number, number] {
 }
 
 export const ESSENCE_CACHE_MAX = 64
-const cache = new Map<string, EssenceLadder>()
+const shadeCache = new Map<string, EssenceLadder>()
+const gradientCache = new Map<string, string>()
+
+function lruGetOrSet<T>(map: Map<string, T>, key: string, compute: () => T): T {
+  const hit = map.get(key)
+  if (hit !== undefined) {
+    map.delete(key)
+    map.set(key, hit)
+    return hit
+  }
+  const value = compute()
+  if (map.size >= ESSENCE_CACHE_MAX) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) map.delete(oldest)
+  }
+  map.set(key, value)
+  return value
+}
 
 function derive(color: string): EssenceLadder {
   const rgb = parseHex(color) ?? parseHex(NAVY)!
@@ -66,24 +83,11 @@ function derive(color: string): EssenceLadder {
 }
 
 export function essenceCacheSize(): number {
-  return cache.size
+  return shadeCache.size
 }
 
 export function essenceShades(color: string): EssenceLadder {
-  const key = color.trim().toUpperCase()
-  const hit = cache.get(key)
-  if (hit !== undefined) {
-    cache.delete(key)
-    cache.set(key, hit)
-    return hit
-  }
-  const ladder = derive(color)
-  if (cache.size >= ESSENCE_CACHE_MAX) {
-    const oldest = cache.keys().next().value
-    if (oldest !== undefined) cache.delete(oldest)
-  }
-  cache.set(key, ladder)
-  return ladder
+  return lruGetOrSet(shadeCache, color.trim().toUpperCase(), () => derive(color))
 }
 
 export function essenceFor(color: string, mode: 'light' | 'dark'): string {
@@ -101,4 +105,41 @@ export function essenceInk(color: string): '#141E35' | '#FFFFFF' {
 export function essenceVars(color: string): Record<string, string> {
   const ladder = essenceShades(color)
   return { '--e0': ladder[0], '--e1': ladder[1], '--e2': ladder[2], '--e3': ladder[3] }
+}
+
+export function essenceGradient(color: string): string {
+  return lruGetOrSet(gradientCache, color.trim().toUpperCase(), () => {
+    const rgb = parseHex(color) ?? parseHex(NAVY)!
+    const [L, a, b] = rgbToOklab(rgb)
+    const liftFactor = L > 0.7 ? 0.22 : 0.14
+    const L_top = Math.min(0.96, L + (1 - L) * liftFactor)
+    const L_mid = Math.max(0.08, L * 0.94)
+    const L_bot = Math.max(0.05, L * 0.78)
+    const topLeft = toHex(oklabToRgb([L_top, a * 0.95, b * 0.95]))
+    const mid = toHex(oklabToRgb([L_mid, a, b]))
+    const bottomRight = toHex(oklabToRgb([L_bot, a * 0.95, b * 0.95]))
+    return `linear-gradient(140deg, ${topLeft} 0%, ${mid} 60%, ${bottomRight} 100%)`
+  })
+}
+
+export function essenceShadow(color: string): string {
+  const rgb = parseHex(color) ?? parseHex(NAVY)!
+  const r = Math.round(rgb[0] * 255)
+  const g = Math.round(rgb[1] * 255)
+  const b = Math.round(rgb[2] * 255)
+  return `rgba(${r}, ${g}, ${b}, 0.42)`
+}
+
+export function sheenVars(sheenColor: string | null): Record<string, string> {
+  const parsed = sheenColor !== null ? parseHex(sheenColor) : null
+  const r = parsed !== null ? Math.round(parsed[0] * 255) : 255
+  const g = parsed !== null ? Math.round(parsed[1] * 255) : 255
+  const b = parsed !== null ? Math.round(parsed[2] * 255) : 255
+  return {
+    '--sheen-core': `rgba(${r}, ${g}, ${b}, 0.55)`,
+    '--sheen-ribbon': `rgba(${r}, ${g}, ${b}, 0.16)`,
+    '--sheen-corner': `rgba(${r}, ${g}, ${b}, 0.24)`,
+    '--sheen-edge': `rgba(${r}, ${g}, ${b}, 0.34)`,
+    '--sheen-ring': `rgba(${r}, ${g}, ${b}, 0.65)`,
+  }
 }

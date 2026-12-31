@@ -56,15 +56,32 @@ export const dark: ThemeTokens = {
 }
 
 export const essenceColors = [
-  '#B3282D',
-  '#1E3A6E',
-  '#0D7A3F',
-  '#F6B51E',
-  '#7A3FD0',
-  '#E8641B',
+  '#B3282D', // 0: Crimson Red
+  '#1E3A6E', // 1: Royal Navy
+  '#0D7A3F', // 2: Emerald Green
+  '#F6B51E', // 3: Saffron Gold
+  '#7A3FD0', // 4: Royal Purple
+  '#E8641B', // 5: Sunset Orange
+  '#1C222D', // 6: Obsidian Black
+  '#0E7490', // 7: Ocean Teal
+  '#BE185D', // 8: Berry Rose
+  '#2563EB', // 9: Cobalt Blue
+  '#9A5B2F', // 10: Warm Bronze
+  '#5B687C', // 11: Platinum Slate
 ] as const
 
 export type EssenceColor = (typeof essenceColors)[number]
+
+export const sheenColors = [
+  '#FFFFFF', // Frost Silver (also default when sheen_color is null)
+  '#FFE08A', // Champagne Gold
+  '#FBCFE8', // Rose Gold
+  '#BAE6FD', // Ice Blue
+  '#A7F3D0', // Mint Glow
+  '#FDBA74', // Warm Amber
+] as const
+
+export type SheenColor = (typeof sheenColors)[number]
 
 export type ThemeMode = 'light' | 'dark'
 export type ThemePreference = 'system' | 'light' | 'dark'

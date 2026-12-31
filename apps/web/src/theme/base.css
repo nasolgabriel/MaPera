@@ -96,6 +96,7 @@ body,
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overflow-x: clip;
 }
 
 body,
@@ -185,6 +186,50 @@ button {
   align-items: center;
   gap: 6px;
   padding: 2px 0 4px;
+}
+
+.root-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ui-sheen {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--sheen-edge);
+}
+
+.ui-sheen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, transparent 26%),
+    linear-gradient(
+      115deg,
+      transparent 36%,
+      var(--sheen-ribbon) 47%,
+      var(--sheen-core) 50%,
+      var(--sheen-ribbon) 53%,
+      transparent 64%
+    );
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.ui-sheen::after {
+  content: '';
+  position: absolute;
+  top: -28px;
+  right: -28px;
+  width: 104px;
+  height: 104px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--sheen-corner) 0%, transparent 68%);
+  mix-blend-mode: screen;
+  pointer-events: none;
 }
 
 .ui-group {

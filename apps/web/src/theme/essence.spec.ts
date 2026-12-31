@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { essenceColors } from './tokens'
+import { essenceColors, sheenColors } from './tokens'
 import {
   ESSENCE_CACHE_MAX,
   essenceCacheSize,
   essenceFor,
+  essenceGradient,
   essenceInk,
   essenceShades,
+  essenceShadow,
   essenceVars,
+  sheenVars,
 } from './essence'
 
 const SPEC_RED_LADDER = ['#B3282D', '#CF5A5E', '#E59A9C', '#F6DCDD']
@@ -47,7 +50,7 @@ describe('essence shade derivation (§5)', () => {
     }
   })
 
-  it('lightens monotonically for every one of the 6 decided colors', () => {
+  it('lightens monotonically for every one of the 12 curated colors', () => {
     for (const color of essenceColors) {
       const ladder = essenceShades(color)
       const luminances = ladder.map(relativeLuminance)
@@ -113,7 +116,7 @@ describe('essence shade derivation (§5)', () => {
 })
 
 describe('essenceInk contrast helper (DESIGN-01)', () => {
-  it('computes high-contrast ink for all 6 essenceColors in light and dark modes', () => {
+  it('computes high-contrast ink for all 12 essenceColors in light and dark modes', () => {
     for (const color of essenceColors) {
       for (const mode of ['light', 'dark'] as const) {
         const shade = essenceFor(color, mode)
@@ -130,6 +133,12 @@ describe('essenceInk contrast helper (DESIGN-01)', () => {
     expect(essenceInk(essenceFor('#0D7A3F', 'light'))).toBe('#FFFFFF')
     expect(essenceInk(essenceFor('#7A3FD0', 'light'))).toBe('#FFFFFF')
     expect(essenceInk(essenceFor('#E8641B', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#1C222D', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#0E7490', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#BE185D', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#2563EB', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#9A5B2F', 'light'))).toBe('#FFFFFF')
+    expect(essenceInk(essenceFor('#5B687C', 'light'))).toBe('#FFFFFF')
   })
 
   it('respects the 0.36 relative luminance threshold boundary', () => {
@@ -146,5 +155,76 @@ describe('essenceInk contrast helper (DESIGN-01)', () => {
     expect(essenceInk('not-a-color')).toBe('#FFFFFF')
     expect(essenceInk('#ABC')).toBe('#FFFFFF')
     expect(essenceInk('')).toBe('#FFFFFF')
+  })
+})
+
+describe('tactile sheen helpers (essenceGradient, essenceShadow, sheenVars)', () => {
+  const GRADIENT_RE =
+    /^linear-gradient\(140deg, (#[0-9A-F]{6}) 0%, (#[0-9A-F]{6}) 60%, (#[0-9A-F]{6}) 100%\)$/
+
+  it('essenceGradient emits a valid 140deg 3-stop gradient with topLeft >= mid >= bottomRight luminance across all 12 colors', () => {
+    for (const color of essenceColors) {
+      const gradient = essenceGradient(color)
+      const match = GRADIENT_RE.exec(gradient)
+      expect(match).not.toBeNull()
+      const [, topLeft, mid, bottomRight] = match!
+      expect(relativeLuminance(topLeft!)).toBeGreaterThanOrEqual(relativeLuminance(mid!))
+      expect(relativeLuminance(mid!)).toBeGreaterThanOrEqual(relativeLuminance(bottomRight!))
+      expect(essenceGradient(color)).toBe(gradient)
+    }
+  })
+
+  it('essenceGradient falls back to navy on invalid hex inputs and normalizes case/whitespace', () => {
+    const navyGradient = essenceGradient('#1E3A6E')
+    expect(essenceGradient('not-a-color')).toBe(navyGradient)
+    expect(essenceGradient('#ABC')).toBe(navyGradient)
+    expect(essenceGradient('')).toBe(navyGradient)
+    expect(essenceGradient('  #1e3a6e  ')).toBe(navyGradient)
+  })
+
+  it('essenceShadow emits an rgba(..., 0.42) ambient elevation shadow and falls back to navy', () => {
+    expect(essenceShadow('#B3282D')).toBe('rgba(179, 40, 45, 0.42)')
+    expect(essenceShadow('  #1c222d  ')).toBe('rgba(28, 34, 45, 0.42)')
+    expect(essenceShadow('invalid')).toBe('rgba(30, 58, 110, 0.42)')
+
+    for (const color of essenceColors) {
+      const [r, g, b] = channels(color)
+      expect(essenceShadow(color)).toBe(`rgba(${r}, ${g}, ${b}, 0.42)`)
+    }
+  })
+
+  it('sheenVars defaults null and invalid hexes to Frost Silver (255, 255, 255)', () => {
+    const frost = {
+      '--sheen-core': 'rgba(255, 255, 255, 0.55)',
+      '--sheen-ribbon': 'rgba(255, 255, 255, 0.16)',
+      '--sheen-corner': 'rgba(255, 255, 255, 0.24)',
+      '--sheen-edge': 'rgba(255, 255, 255, 0.34)',
+      '--sheen-ring': 'rgba(255, 255, 255, 0.65)',
+    }
+    expect(sheenVars(null)).toEqual(frost)
+    expect(sheenVars('not-a-color')).toEqual(frost)
+    expect(sheenVars('#FFF')).toEqual(frost)
+    expect(sheenVars('')).toEqual(frost)
+  })
+
+  it('sheenVars emits exact RGBA CSS variables for all 6 sheenColors and custom hexes', () => {
+    for (const hex of sheenColors) {
+      const [r, g, b] = channels(hex)
+      expect(sheenVars(hex)).toEqual({
+        '--sheen-core': `rgba(${r}, ${g}, ${b}, 0.55)`,
+        '--sheen-ribbon': `rgba(${r}, ${g}, ${b}, 0.16)`,
+        '--sheen-corner': `rgba(${r}, ${g}, ${b}, 0.24)`,
+        '--sheen-edge': `rgba(${r}, ${g}, ${b}, 0.34)`,
+        '--sheen-ring': `rgba(${r}, ${g}, ${b}, 0.65)`,
+      })
+    }
+
+    expect(sheenVars('  #ffe08a  ')).toEqual({
+      '--sheen-core': 'rgba(255, 224, 138, 0.55)',
+      '--sheen-ribbon': 'rgba(255, 224, 138, 0.16)',
+      '--sheen-corner': 'rgba(255, 224, 138, 0.24)',
+      '--sheen-edge': 'rgba(255, 224, 138, 0.34)',
+      '--sheen-ring': 'rgba(255, 224, 138, 0.65)',
+    })
   })
 })
