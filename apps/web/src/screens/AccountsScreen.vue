@@ -2,8 +2,11 @@
 import { computed, onMounted, ref } from 'vue';
 import { useLedgerStore } from '../stores/ledger';
 import { useThemeStore } from '../stores/theme';
+import { useBalanceAdjustment } from '../composables/useBalanceAdjustment';
 import BackButton from '../components/BackButton.vue';
+import CloseButton from '../components/CloseButton.vue';
 import AccountEditorSheet from '../components/AccountEditorSheet.vue';
+import AdjustBalanceSheet from '../components/AdjustBalanceSheet.vue';
 import { essenceFor, essenceInk, essenceShades, essenceVars } from '../theme/essence';
 import { ACCOUNT_TYPE_LABEL, accountInitials } from '../utils/accountDisplay';
 import { formatPesoSpaced } from '../utils/money';
@@ -11,6 +14,7 @@ import type { Account } from '../db/repositories/types';
 
 const store = useLedgerStore();
 const theme = useThemeStore();
+const adjust = useBalanceAdjustment();
 
 const editing = ref<Account | 'new' | null>(null);
 const saving = ref(false);
@@ -80,6 +84,7 @@ onMounted(() => store.ensureLoaded());
     <header class="screen-head">
       <BackButton to="/more" label="Back to More" />
       <h1 class="title">Accounts</h1>
+      <CloseButton />
     </header>
 
     <p class="lede">
@@ -94,28 +99,38 @@ onMounted(() => store.ensureLoaded());
       <div v-if="accountRows.length > 0" class="ui-card-flush">
         <ul class="accounts ui-divider-list">
           <li v-for="row in accountRows" :key="row.account.id">
-            <button type="button" class="acct essence" :style="row.style" @click="openEditor(row.account)">
-              <span class="lead">
-                <span
-                  class="acct-avatar"
-                  :style="{ color: row.avatarColor }"
-                  aria-hidden="true"
-                >{{ row.initials }}</span>
-                <span class="left">
-                  <span class="name">{{ row.account.name }}</span>
-                  <span class="meta">{{ row.typeLabel }}</span>
+            <div class="acct essence" :style="row.style">
+              <button type="button" class="acct-main" @click="openEditor(row.account)">
+                <span class="lead">
+                  <span
+                    class="acct-avatar"
+                    :style="{ color: row.avatarColor }"
+                    aria-hidden="true"
+                  >{{ row.initials }}</span>
+                  <span class="left">
+                    <span class="name">{{ row.account.name }}</span>
+                    <span class="meta">{{ row.typeLabel }}</span>
+                  </span>
                 </span>
-              </span>
-              <span class="right">
-                <span
-                  class="balance amount"
-                  :class="{ negative: row.negative }"
-                >{{ row.balanceLabel }}</span>
-                <span class="ladder" aria-hidden="true">
-                  <i v-for="(shade, i) in row.shades" :key="i" :style="{ background: shade }"></i>
+                <span class="right">
+                  <span
+                    class="balance amount"
+                    :class="{ negative: row.negative }"
+                  >{{ row.balanceLabel }}</span>
+                  <span class="ladder" aria-hidden="true">
+                    <i v-for="(shade, i) in row.shades" :key="i" :style="{ background: shade }"></i>
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+              <button
+                type="button"
+                class="acct-adjust"
+                :aria-label="`Adjust ${row.account.name} balance`"
+                @click="adjust.open(row.account)"
+              >
+                Adjust
+              </button>
+            </div>
           </li>
         </ul>
       </div>
@@ -136,6 +151,21 @@ onMounted(() => store.ensureLoaded());
         @archive="onArchive"
         @clear-error="sheetError = null"
         @close="closeEditor"
+      />
+    </Transition>
+    <Transition name="sheet">
+      <AdjustBalanceSheet
+        v-if="adjust.adjusting.value !== null"
+        :key="adjust.adjusting.value.id"
+        :account="adjust.adjusting.value"
+        :current-balance="store.accountBalances.get(adjust.adjusting.value.id) ?? 0"
+        :adjustments="store.balanceAdjustments"
+        :today-iso="store.today"
+        :busy="adjust.busy.value"
+        :error="adjust.error.value"
+        @confirm="adjust.confirm"
+        @remove="adjust.remove"
+        @close="adjust.close"
       />
     </Transition>
   </main>
@@ -170,15 +200,35 @@ onMounted(() => store.ensureLoaded());
   padding: 12px 0;
   display: flex;
   align-items: center;
+  gap: 10px;
+  color: var(--color-text);
+}
+
+.acct-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: var(--color-text);
   text-align: left;
   transition: opacity var(--dur-press) var(--ease-standard);
 }
 
-.acct:active {
+.acct-main:active {
   opacity: 0.72;
+}
+
+.acct-adjust {
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-subtle);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .lead {

@@ -28,6 +28,7 @@ export function createSavingsGrowthSlice(
 ) {
   const {
     accounts,
+    categories,
     accountsByIdMap,
     transactions,
     monthTransactions,
@@ -37,6 +38,7 @@ export function createSavingsGrowthSlice(
     recurring,
     investmentValues,
     sweeps,
+    balanceAdjustments,
     lastMonthBudgets,
     today,
     month,
@@ -137,7 +139,18 @@ export function createSavingsGrowthSlice(
     const cards = accounts.value.filter((a) => !a.archived && a.type === 'credit_card');
     if (cards.length === 0) return [];
     const mIncome = income(accounts.value, monthTransactions.value, month.value);
-    return cards.map((a) => cardHealth(a, accounts.value, transactions.value, month.value, mIncome));
+    return cards.map((a) =>
+      cardHealth(
+        a,
+        accounts.value,
+        transactions.value,
+        month.value,
+        mIncome,
+        today.value,
+        categories.value,
+        balanceAdjustments.value,
+      ),
+    );
   });
   const cardHealthByAccount = computed(
     () => new Map(creditCardsView.value.map((c) => [c.account.id, c])),

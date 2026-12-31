@@ -1,4 +1,4 @@
-import type { Account, Transaction } from '../db/repositories/types';
+import type { Account, BalanceAdjustment, Transaction } from '../db/repositories/types';
 import { earliestMonth, monthIndex, monthOf, shiftMonth } from './dates';
 import { accountsById, activeAccountIds, isSavingsAccount, savingsFlow, totalSaved } from './stats';
 
@@ -14,9 +14,15 @@ export function monthKeys(currentMonth: string, count: number): string[] {
   return keys;
 }
 
-export function totalSavedAsOf(accounts: Account[], transactions: Transaction[], month: string): number {
+export function totalSavedAsOf(
+  accounts: Account[],
+  transactions: Transaction[],
+  month: string,
+  adjustments: BalanceAdjustment[] = [],
+): number {
   const upToMonth = transactions.filter((t) => monthOf(t.date) <= month);
-  return totalSaved(accounts, upToMonth);
+  const adjUpToMonth = adjustments.filter((a) => monthOf(a.date) <= month);
+  return totalSaved(accounts, upToMonth, adjUpToMonth);
 }
 
 function point(month: string, value: number, currentMonth: string): SeriesPoint {
@@ -27,6 +33,7 @@ export function cumulativeSavingsForMonths(
   accounts: Account[],
   transactions: Transaction[],
   months: string[],
+  adjustments: BalanceAdjustment[] = [],
 ): Map<string, number> {
   const result = new Map<string, number>();
   if (months.length === 0) return result;
@@ -63,6 +70,15 @@ export function cumulativeSavingsForMonths(
       deltaByMonth.set(m, (deltaByMonth.get(m) ?? 0) + delta);
     }
   }
+  for (const a of adjustments) {
+    if (a.delta === 0 || !savIds.has(a.account_id)) continue;
+    const m = monthOf(a.date);
+    if (m <= firstMonth) {
+      running += a.delta;
+    } else if (m <= lastMonth) {
+      deltaByMonth.set(m, (deltaByMonth.get(m) ?? 0) + a.delta);
+    }
+  }
 
   const deltaMonths = [...deltaByMonth.keys()].sort();
   let di = 0;
@@ -81,8 +97,9 @@ export function savingsSeries(
   transactions: Transaction[],
   months: string[],
   currentMonth: string,
+  adjustments: BalanceAdjustment[] = [],
 ): SeriesPoint[] {
-  const totals = cumulativeSavingsForMonths(accounts, transactions, months);
+  const totals = cumulativeSavingsForMonths(accounts, transactions, months, adjustments);
   return months.map((m) => point(m, totals.get(m) ?? 0, currentMonth));
 }
 
@@ -147,16 +164,17 @@ export function savingsComparison(
   months: string[],
   currentMonth: string,
   precomputedSeries?: SeriesPoint[],
+  adjustments: BalanceAdjustment[] = [],
 ): Array<number | null> {
   const earliest = earliestMonth(transactions);
   const hasYear = earliest !== null && monthIndex(currentMonth) - monthIndex(earliest) >= 12;
   if (!hasYear) {
     return rollingAvgSeries(
-      precomputedSeries ?? savingsSeries(accounts, transactions, months, currentMonth),
+      precomputedSeries ?? savingsSeries(accounts, transactions, months, currentMonth, adjustments),
     );
   }
   const yearAgoMonths = months.map((m) => shiftMonth(m, -12));
-  const totals = cumulativeSavingsForMonths(accounts, transactions, yearAgoMonths);
+  const totals = cumulativeSavingsForMonths(accounts, transactions, yearAgoMonths, adjustments);
   return yearAgoMonths.map((m) => totals.get(m) ?? 0);
 }
 
@@ -169,6 +187,7 @@ export function accountBalanceAsOf(
   account: Account,
   transactions: Transaction[],
   month: string,
+  adjustments: BalanceAdjustment[] = [],
 ): number {
   let balance = account.starting_balance;
   for (const t of transactions) {
@@ -182,6 +201,9 @@ export function accountBalanceAsOf(
       if (t.to_account_id === account.id) balance += t.amount;
     }
   }
+  for (const a of adjustments) {
+    if (a.account_id === account.id && monthOf(a.date) <= month) balance += a.delta;
+  }
   return balance;
 }
 
@@ -190,6 +212,7 @@ export function accountSeries(
   transactions: Transaction[],
   months: string[],
   currentMonth: string,
+  adjustments: BalanceAdjustment[] = [],
 ): SeriesPoint[] {
   if (months.length === 0) return [];
   const sorted = [...new Set(months)].sort();
@@ -211,6 +234,12 @@ export function accountSeries(
     if (m <= firstMonth) running += delta;
     else if (m <= lastMonth) deltaByMonth.set(m, (deltaByMonth.get(m) ?? 0) + delta);
   }
+  for (const a of adjustments) {
+    if (a.account_id !== account.id || a.delta === 0) continue;
+    const m = monthOf(a.date);
+    if (m <= firstMonth) running += a.delta;
+    else if (m <= lastMonth) deltaByMonth.set(m, (deltaByMonth.get(m) ?? 0) + a.delta);
+  }
 
   const deltaMonths = [...deltaByMonth.keys()].sort();
   const byMonth = new Map<string, number>();
@@ -230,6 +259,7 @@ export function accountGrowthSeries(
   transactions: Transaction[],
   months: string[],
   currentMonth: string,
+  adjustments: BalanceAdjustment[] = [],
 ): AccountSeries[] {
   const savAccounts = accounts.filter((a) => !a.archived && isSavingsAccount(a));
   if (savAccounts.length === 0 || months.length === 0) {
@@ -269,6 +299,12 @@ export function accountGrowthSeries(
       applyDelta(t.account_id, m, -t.amount);
       if (t.to_account_id !== null) applyDelta(t.to_account_id, m, t.amount);
     }
+  }
+  for (const a of adjustments) {
+    if (a.delta === 0) continue;
+    const m = monthOf(a.date);
+    if (m > lastMonth) continue;
+    applyDelta(a.account_id, m, a.delta);
   }
 
   return savAccounts.map((account) => {

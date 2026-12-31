@@ -3,6 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import discountRulesFile from '../data/discountRules.json';
 import type {
   Account,
+  BalanceAdjustment,
   Budget,
   Category,
   DiscountLog,
@@ -24,7 +25,7 @@ import { createLedgerMutations } from './ledger/mutations';
 import { createSavingsGrowthSlice } from './ledger/savingsGrowthSlice';
 import { createStatsSlice } from './ledger/statsSlice';
 
-export type { CapUpdate, NewTransaction } from './ledger/helpers';
+export type { CapUpdate, NewBalanceAdjustment, NewTransaction } from './ledger/helpers';
 
 export const useLedgerStore = defineStore('ledger', () => {
   const accounts = shallowRef<Account[]>([]);
@@ -37,6 +38,7 @@ export const useLedgerStore = defineStore('ledger', () => {
   const savedItems = shallowRef<SavedItem[]>([]);
   const discountLogs = shallowRef<DiscountLog[]>([]);
   const sweeps = shallowRef<Sweep[]>([]);
+  const balanceAdjustments = shallowRef<BalanceAdjustment[]>([]);
   const allBudgets = shallowRef<Budget[]>([]);
   const discountRules: DiscountRule[] = (discountRulesFile as DiscountRuleSet).rules;
   const discountRulesVersion = (discountRulesFile as DiscountRuleSet).version;
@@ -112,6 +114,7 @@ export const useLedgerStore = defineStore('ledger', () => {
     savedItems,
     discountLogs,
     sweeps,
+    balanceAdjustments,
     allBudgets,
     today,
     month,
@@ -152,6 +155,7 @@ export const useLedgerStore = defineStore('ledger', () => {
     discountRules,
     discountRulesVersion,
     sweeps,
+    balanceAdjustments,
     month,
     today,
     liveMonth,

@@ -16,6 +16,9 @@ import { cashFlow, expenses, totalBalance, sNet } from '../domain/stats';
 import type { Goal, Recurring } from '../db/repositories/types';
 import type { RecurringTemplate } from '../domain/dues';
 import { parsePresetBuckets } from '../domain/split';
+import { findRewardPreset } from '../data/cardRewardPresets';
+import { hasFailingCheck } from '../domain/credit';
+import { serializeRewardConfig } from '../domain/rewards';
 import { pinSeedClock } from '../test/seedClock';
 
 const { dbRef } = vi.hoisted(() => ({ dbRef: { current: null as SqlDriver | null } }));
@@ -574,6 +577,138 @@ describe('credit card (B9)', () => {
     expect(card.paidInFull).toBe(true);
     expect(card.healthy).toBe(true);
     expect(card.estimatedInterest).toBeNull();
+  });
+
+  it('tracks billing-cycle partial/early payments, pending due_day state, overpaid 0% clamp, sheen_color, and reward_config', async () => {
+    const mariConfig = serializeRewardConfig(findRewardPreset('maribank-credit')!.config);
+    await createAccountsRepo(dbRef.current!).create({
+      id: 'acc-mari',
+      name: 'MariBank Credit',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#0E7490',
+      archived: false,
+      credit_limit: 5000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: null,
+      sheen_color: '#BAE6FD',
+      reward_config: mariConfig,
+    });
+
+    const txns = createTransactionsRepo(dbRef.current!);
+    await txns.create({
+      id: 'txn-mari-jun',
+      amount: 500000,
+      kind: 'expense',
+      account_id: 'acc-mari',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-06-10',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    });
+    // Early payment right after June 15 cutoff + partial payment before July 5 due date
+    await txns.create({
+      id: 'txn-mari-pay-early',
+      amount: 200000,
+      kind: 'transfer',
+      account_id: 'acc-cash',
+      to_account_id: 'acc-mari',
+      category_id: null,
+      date: '2026-06-20',
+      note: 'Early payment',
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    });
+    await txns.create({
+      id: 'txn-mari-pay-part',
+      amount: 100000,
+      kind: 'transfer',
+      account_id: 'acc-cash',
+      to_account_id: 'acc-mari',
+      category_id: null,
+      date: '2026-07-02',
+      note: 'Partial payment',
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    });
+    // July expenses: Food (eligible 1%) and Transport (excluded 0%)
+    await txns.create({
+      id: 'txn-mari-jul-food',
+      amount: 300000,
+      kind: 'expense',
+      account_id: 'acc-mari',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-07-03',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    });
+    await txns.create({
+      id: 'txn-mari-jul-transport',
+      amount: 200000,
+      kind: 'expense',
+      account_id: 'acc-mari',
+      to_account_id: null,
+      category_id: 'cat-transport',
+      date: '2026-07-03',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    });
+
+    const store = useLedgerStore();
+    store.month = MONTH;
+    store.today = '2026-07-04';
+    await store.load();
+
+    let mari = store.creditCardsView.find((c) => c.account.id === 'acc-mari')!;
+    expect(mari.account.sheen_color).toBe('#BAE6FD');
+    expect(mari.previousStatement).toBe(500000);
+    expect(mari.payments).toBe(300000);
+    expect(mari.remainingStatement).toBe(200000);
+    expect(mari.dueDate).toBe('2026-07-05');
+    expect(mari.checks.paidInFull).toBe('pending');
+    expect(mari.estimatedInterest).toBeNull();
+    expect(hasFailingCheck(mari)).toBe(false);
+    expect(mari.reward).toEqual({
+      kind: 'cashback',
+      earned: 3000, // 1% of ₱3,000 Food; Transport excluded
+      unitLabel: 'cashback',
+      rateSummary: '1% cashback',
+      capped: false,
+    });
+
+    // Advancing past due_day transitions pending -> bad with interest estimate
+    store.today = '2026-07-06';
+    mari = store.creditCardsView.find((c) => c.account.id === 'acc-mari')!;
+    expect(mari.checks.paidInFull).toBe('bad');
+    expect(hasFailingCheck(mari)).toBe(true);
+    expect(mari.estimatedInterest).toBe(Math.round(mari.owed * 0.035));
+
+    // Overpaying the card leaves negative owed ("In credit") while clamping utilization to 0%
+    await store.addTransaction({
+      amount: 800000,
+      kind: 'transfer',
+      account_id: 'acc-cash',
+      to_account_id: 'acc-mari',
+      category_id: null,
+      date: '2026-07-06',
+      note: 'Overpayment',
+    });
+    mari = store.creditCardsView.find((c) => c.account.id === 'acc-mari')!;
+    expect(mari.owed).toBe(-100000);
+    expect(mari.utilization).toBe(0);
+    expect(mari.paidInFull).toBe(true);
+    expect(mari.healthy).toBe(true);
   });
 });
 

@@ -1,6 +1,8 @@
 import type { ComputedRef, Ref, ShallowRef } from 'vue';
 import type {
   Account,
+  AdjustmentReason,
+  BalanceAdjustment,
   Budget,
   Category,
   DiscountLog,
@@ -34,6 +36,14 @@ export interface CapUpdate {
   capCentavos: number;
 }
 
+export interface NewBalanceAdjustment {
+  accountId: string;
+  actualBalance: number;
+  date: string;
+  reason: AdjustmentReason;
+  note: string | null;
+}
+
 export interface LedgerState {
   accounts: ShallowRef<Account[]>;
   categories: ShallowRef<Category[]>;
@@ -45,6 +55,7 @@ export interface LedgerState {
   savedItems: ShallowRef<SavedItem[]>;
   discountLogs: ShallowRef<DiscountLog[]>;
   sweeps: ShallowRef<Sweep[]>;
+  balanceAdjustments: ShallowRef<BalanceAdjustment[]>;
   allBudgets: ShallowRef<Budget[]>;
   today: Ref<string>;
   month: Ref<string>;
@@ -135,6 +146,17 @@ export function sortInvestmentValues(list: InvestmentValue[]): InvestmentValue[]
 
 export function sortSweeps(list: Sweep[]): Sweep[] {
   return [...list].sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
+}
+
+export function insertBalanceAdjustmentSorted(
+  list: BalanceAdjustment[],
+  entry: BalanceAdjustment,
+): BalanceAdjustment[] {
+  const idx = list.findIndex((existing) => existing.date <= entry.date);
+  if (idx === -1) return [...list, entry];
+  const next = list.slice();
+  next.splice(idx, 0, entry);
+  return next;
 }
 
 export function sortSavedItems(list: SavedItem[]): SavedItem[] {

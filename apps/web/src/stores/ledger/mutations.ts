@@ -1,11 +1,8 @@
 import type { ComputedRef } from 'vue';
 import { getDb } from '../../db';
 import { runInTransaction, type SqlDriver } from '../../db/driver';
-import {
-  DUPLICATE_ACCOUNT_ERROR,
-  createAccountsRepo,
-  normalizeAccountName,
-} from '../../db/repositories/accountsRepo';
+import { createAccountsRepo, DUPLICATE_ACCOUNT_ERROR, normalizeAccountName } from '../../db/repositories/accountsRepo';
+import { createBalanceAdjustmentsRepo } from '../../db/repositories/balanceAdjustmentsRepo';
 import { createBudgetsRepo } from '../../db/repositories/budgetsRepo';
 import { createCategoriesRepo } from '../../db/repositories/categoriesRepo';
 import { createDiscountLogsRepo } from '../../db/repositories/discountLogsRepo';
@@ -18,6 +15,7 @@ import { createSweepsRepo } from '../../db/repositories/sweepsRepo';
 import { createTransactionsRepo } from '../../db/repositories/transactionsRepo';
 import type {
   Account,
+  BalanceAdjustment,
   Budget,
   DiscountLog,
   Goal,
@@ -34,10 +32,12 @@ import { parseRecurringTemplate } from '../../domain/dues';
 import type { SweepOffer } from '../../domain/gamification';
 import { touchSavedItem } from '../../domain/savedItems';
 import { allocateSplit, type SplitBucket } from '../../domain/split';
+import { accountBalance } from '../../domain/stats';
 import {
   advanceRecurring,
   dedupeByKeyKeepLast,
   hasMissingOrArchivedAccount,
+  insertBalanceAdjustmentSorted,
   insertTransactionSorted,
   loanExhausted,
   sortAccounts,
@@ -48,6 +48,7 @@ import {
   sortSweeps,
   type CapUpdate,
   type LedgerState,
+  type NewBalanceAdjustment,
   type NewTransaction,
 } from './helpers';
 
@@ -68,6 +69,7 @@ export function createLedgerMutations(
     savedItems,
     discountLogs,
     sweeps,
+    balanceAdjustments,
     allBudgets,
     today,
     month,
@@ -92,7 +94,7 @@ export function createLedgerMutations(
 
   async function runLoad(): Promise<void> {
     const db = await getDb();
-    const [accs, cats, allBuds, pre, gls, rec, inv, items, dLogs, swps, txns] = await Promise.all([
+    const [accs, cats, allBuds, pre, gls, rec, inv, items, dLogs, swps, adjs, txns] = await Promise.all([
       createAccountsRepo(db).list(),
       createCategoriesRepo(db).list(),
       createBudgetsRepo(db).list(),
@@ -103,6 +105,7 @@ export function createLedgerMutations(
       createSavedItemsRepo(db).list(),
       createDiscountLogsRepo(db).list(),
       createSweepsRepo(db).list(),
+      createBalanceAdjustmentsRepo(db).list(),
       createTransactionsRepo(db).list(),
     ]);
     accounts.value = accs;
@@ -115,6 +118,7 @@ export function createLedgerMutations(
     savedItems.value = items;
     discountLogs.value = dLogs;
     sweeps.value = swps;
+    balanceAdjustments.value = adjs;
     transactions.value = txns;
     deletedExtras.clear();
     await runRecurring(today.value, { db, accounts: accs, recurring: rec });
@@ -783,6 +787,41 @@ export function createLedgerMutations(
     );
   }
 
+  async function addBalanceAdjustment(input: NewBalanceAdjustment): Promise<BalanceAdjustment> {
+    const db = await getDb();
+    const acc = loaded.value
+      ? accountsByIdMap.value.get(input.accountId) ?? null
+      : await createAccountsRepo(db).getById(input.accountId);
+    if (!acc) throw new Error('Account not found.');
+
+    const currentTxns = loaded.value ? transactions.value : await createTransactionsRepo(db).list();
+    const currentAdjs = loaded.value
+      ? balanceAdjustments.value
+      : await createBalanceAdjustmentsRepo(db).list();
+    const previousBalance = accountBalance(acc, currentTxns, currentAdjs);
+    const delta = input.actualBalance - previousBalance;
+    const entry: BalanceAdjustment = {
+      id: crypto.randomUUID(),
+      account_id: input.accountId,
+      date: input.date,
+      previous_balance: previousBalance,
+      actual_balance: input.actualBalance,
+      delta,
+      reason: input.reason,
+      note: input.note?.trim() || null,
+    };
+
+    await createBalanceAdjustmentsRepo(db).create(entry);
+    balanceAdjustments.value = insertBalanceAdjustmentSorted(balanceAdjustments.value, entry);
+    return entry;
+  }
+
+  async function deleteBalanceAdjustment(id: string): Promise<void> {
+    const db = await getDb();
+    await createBalanceAdjustmentsRepo(db).remove(id);
+    balanceAdjustments.value = balanceAdjustments.value.filter((a) => a.id !== id);
+  }
+
   async function exportBackupJson(exportedAt = new Date().toISOString()): Promise<string> {
     await ensureLoaded();
     const { buildBackupPayload } = await import('../../domain/backup');
@@ -798,6 +837,7 @@ export function createLedgerMutations(
       investment_values: investmentValues.value,
       discount_logs: discountLogs.value,
       sweeps: sweeps.value,
+      balance_adjustments: balanceAdjustments.value,
     };
     return JSON.stringify(buildBackupPayload(snapshot, exportedAt), null, 2);
   }
@@ -826,6 +866,7 @@ export function createLedgerMutations(
 
     await runInTransaction(db, async () => {
       const clearOrder = [
+        'balance_adjustments',
         'sweeps',
         'discount_logs',
         'investment_values',
@@ -854,6 +895,7 @@ export function createLedgerMutations(
       await insertAll(dedupedInvestments, createInvestmentValuesRepo(db).create);
       await insertAll(t.discount_logs, createDiscountLogsRepo(db).create);
       await insertAll(t.sweeps, createSweepsRepo(db).create);
+      await insertAll(t.balance_adjustments ?? [], createBalanceAdjustmentsRepo(db).create);
     });
 
     await load();
@@ -876,6 +918,8 @@ export function createLedgerMutations(
     saveGoal,
     deleteGoal,
     logInvestmentValue,
+    addBalanceAdjustment,
+    deleteBalanceAdjustment,
     runRecurring,
     logDue,
     saveSavedItem,

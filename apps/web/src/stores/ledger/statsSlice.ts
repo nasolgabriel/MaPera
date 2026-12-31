@@ -20,6 +20,7 @@ export function createStatsSlice(
   const {
     accounts,
     transactions,
+    balanceAdjustments,
     liveMonthTransactions,
     prevLiveMonthTransactions,
     liveMonthBudgets,
@@ -31,7 +32,13 @@ export function createStatsSlice(
 
   const statsMonths = computed(() => monthKeys(liveMonth.value, STATS_WINDOW));
   const savingsTrend = computed(() =>
-    savingsSeries(accounts.value, transactions.value, statsMonths.value, liveMonth.value),
+    savingsSeries(
+      accounts.value,
+      transactions.value,
+      statsMonths.value,
+      liveMonth.value,
+      balanceAdjustments.value,
+    ),
   );
   const savingsTrendComparison = computed(() =>
     savingsComparison(
@@ -40,6 +47,7 @@ export function createStatsSlice(
       statsMonths.value,
       liveMonth.value,
       savingsTrend.value,
+      balanceAdjustments.value,
     ),
   );
   const expenseTrend = computed(() =>
@@ -68,7 +76,13 @@ export function createStatsSlice(
     vsBudget(accounts.value, liveMonthTransactions.value, liveMonthBudgets.value, liveMonth.value),
   );
   const accountGrowth = computed(() =>
-    accountGrowthSeries(accounts.value, transactions.value, statsMonths.value, liveMonth.value),
+    accountGrowthSeries(
+      accounts.value,
+      transactions.value,
+      statsMonths.value,
+      liveMonth.value,
+      balanceAdjustments.value,
+    ),
   );
   const discountSavedThisYear = computed(() =>
     discountSaved(discountLogs.value, transactions.value, today.value.slice(0, 4)),

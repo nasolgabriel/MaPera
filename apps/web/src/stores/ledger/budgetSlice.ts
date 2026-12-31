@@ -20,6 +20,7 @@ export function createBudgetSlice(state: LedgerState) {
   const {
     accounts,
     transactions,
+    balanceAdjustments,
     monthTransactions,
     budgets,
     today,
@@ -30,7 +31,9 @@ export function createBudgetSlice(state: LedgerState) {
   const recent = computed(() => transactions.value.slice(0, RECENTS_LIMIT));
   const monthRecent = computed(() => monthTransactions.value.slice(0, RECENTS_LIMIT));
 
-  const accountBalances = computed(() => allAccountBalances(accounts.value, transactions.value));
+  const accountBalances = computed(() =>
+    allAccountBalances(accounts.value, transactions.value, balanceAdjustments.value),
+  );
   const spendSlices = computed(() =>
     spentByCategory(accounts.value, monthTransactions.value, month.value),
   );

@@ -1,4 +1,4 @@
-import type { Account, Transaction } from '../db/repositories/types';
+import type { Account, BalanceAdjustment, Transaction } from '../db/repositories/types';
 import { monthOf } from './dates';
 
 export const SAVINGS_ACCOUNT_TYPES: ReadonlyArray<Account['type']> = ['bank', 'ewallet', 'investment'];
@@ -7,7 +7,11 @@ export function isSavingsAccount(account: Account): boolean {
   return SAVINGS_ACCOUNT_TYPES.includes(account.type);
 }
 
-export function accountBalance(account: Account, transactions: Transaction[]): number {
+export function accountBalance(
+  account: Account,
+  transactions: Transaction[],
+  adjustments: BalanceAdjustment[] = [],
+): number {
   let balance = account.starting_balance;
   for (const t of transactions) {
     if (t.kind === 'income' && t.account_id === account.id) {
@@ -19,12 +23,16 @@ export function accountBalance(account: Account, transactions: Transaction[]): n
       if (t.to_account_id === account.id) balance += t.amount;
     }
   }
+  for (const a of adjustments) {
+    if (a.account_id === account.id) balance += a.delta;
+  }
   return balance;
 }
 
 export function allAccountBalances(
   accounts: Account[],
   transactions: Transaction[],
+  adjustments: BalanceAdjustment[] = [],
 ): Map<string, number> {
   const balances = new Map<string, number>();
   for (const a of accounts) balances.set(a.id, a.starting_balance);
@@ -44,11 +52,19 @@ export function allAccountBalances(
       }
     }
   }
+  for (const a of adjustments) {
+    const cur = balances.get(a.account_id);
+    if (cur !== undefined) balances.set(a.account_id, cur + a.delta);
+  }
   return balances;
 }
 
-export function totalBalance(accounts: Account[], transactions: Transaction[]): number {
-  const balances = allAccountBalances(accounts, transactions);
+export function totalBalance(
+  accounts: Account[],
+  transactions: Transaction[],
+  adjustments: BalanceAdjustment[] = [],
+): number {
+  const balances = allAccountBalances(accounts, transactions, adjustments);
   let sum = 0;
   for (const a of accounts) {
     if (!a.archived) sum += balances.get(a.id) ?? 0;
@@ -56,8 +72,12 @@ export function totalBalance(accounts: Account[], transactions: Transaction[]): 
   return sum;
 }
 
-export function totalSaved(accounts: Account[], transactions: Transaction[]): number {
-  const balances = allAccountBalances(accounts, transactions);
+export function totalSaved(
+  accounts: Account[],
+  transactions: Transaction[],
+  adjustments: BalanceAdjustment[] = [],
+): number {
+  const balances = allAccountBalances(accounts, transactions, adjustments);
   let sum = 0;
   for (const a of accounts) {
     if (!a.archived && isSavingsAccount(a)) sum += balances.get(a.id) ?? 0;

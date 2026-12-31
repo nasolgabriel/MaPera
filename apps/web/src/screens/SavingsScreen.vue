@@ -3,11 +3,15 @@ import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useLedgerStore } from '../stores/ledger';
 import { useThemeStore } from '../stores/theme';
+import { useBalanceAdjustment } from '../composables/useBalanceAdjustment';
 import CategoryIcon from '../components/CategoryIcon.vue';
 import GoalRing from '../components/GoalRing.vue';
+import SettingsButton from '../components/SettingsButton.vue';
 import AddToGoalSheet from '../components/AddToGoalSheet.vue';
+import AdjustBalanceSheet from '../components/AdjustBalanceSheet.vue';
 import GoalEditorSheet from '../components/GoalEditorSheet.vue';
 import InvestmentValueSheet from '../components/InvestmentValueSheet.vue';
+import { accountAdjustmentsSummary } from '../domain/adjustments';
 import { goalFraction, goalToGo } from '../domain/savings';
 import { essenceFor, essenceInk, essenceVars } from '../theme/essence';
 import { ACCOUNT_TYPE_LABEL, accountInitials } from '../utils/accountDisplay';
@@ -22,6 +26,7 @@ import type { Account, Goal } from '../db/repositories/types';
 
 const store = useLedgerStore();
 const theme = useThemeStore();
+const adjust = useBalanceAdjustment();
 const router = useRouter();
 
 type InvestView = (typeof store)['investmentsView'][number];
@@ -45,14 +50,20 @@ const savingsRows = computed(() =>
   store.savingsAccountsView.map((row) => {
     const auto = store.autoTransferByAccount.get(row.account.id);
     const inv = investByAccount.value.get(row.account.id) ?? null;
+    const adjSummary = accountAdjustmentsSummary(row.account.id, store.balanceAdjustments);
     return {
       account: row.account,
+      balance: row.balance,
       style: essenceVars(row.account.essence_color),
       avatarColor: essenceInk(essenceFor(row.account.essence_color, theme.resolved)),
       initials: accountInitials(row.account.name),
       typeLabel: ACCOUNT_TYPE_LABEL[row.account.type],
       autoBadge: auto ? `Auto ₱${formatWholePesos(auto.amount)} / ${ordinal(auto.dueDay)}` : null,
       balanceLabel: balanceText(row.balance),
+      interestLabel:
+        adjSummary.interestEarned > 0
+          ? `interest +${balanceText(adjSummary.interestEarned)}`
+          : null,
       inv: inv
         ? {
             hasValue: inv.marketValue !== null,
@@ -151,7 +162,10 @@ async function onGoalRemove(id: string): Promise<void> {
 onMounted(() => store.ensureLoaded());
 </script><template>
   <main class="screen">
-    <h1 class="title">Savings</h1>
+    <header class="root-head">
+      <h1 class="title">Savings</h1>
+      <SettingsButton compact />
+    </header>
 
     <section class="hero" data-tour-id="savings-hero">
       <span class="hero-label">Your total saved</span>
@@ -213,8 +227,22 @@ onMounted(() => store.ensureLoaded());
               </span>
             </span>
             <span v-else class="invest-figs empty-value">No market value logged yet</span>
-            <button type="button" class="log-value" @click="openValue(row.account)">
-              {{ row.inv.hasValue ? 'update value' : 'log value' }}
+            <div class="acct-actions">
+              <button type="button" class="adjust-btn" @click="adjust.open(row.account)">
+                adjust
+              </button>
+              <button type="button" class="log-value" @click="openValue(row.account)">
+                {{ row.inv.hasValue ? 'update value' : 'log value' }}
+              </button>
+            </div>
+          </div>
+          <div v-else class="acct-footer">
+            <span class="invest-figs">
+              <span v-if="row.interestLabel" class="ret good mono">{{ row.interestLabel }}</span>
+              <span v-else class="empty-value">Balance out of sync?</span>
+            </span>
+            <button type="button" class="adjust-btn" @click="adjust.open(row.account)">
+              adjust
             </button>
           </div>
         </li>
@@ -281,6 +309,21 @@ onMounted(() => store.ensureLoaded());
         :busy="valuingBusy"
         @confirm="onValueConfirm"
         @close="valuing = null"
+      />
+    </Transition>
+    <Transition name="sheet">
+      <AdjustBalanceSheet
+        v-if="adjust.adjusting.value"
+        :key="adjust.adjusting.value.id"
+        :account="adjust.adjusting.value"
+        :current-balance="store.accountBalances.get(adjust.adjusting.value.id) ?? 0"
+        :adjustments="store.balanceAdjustments"
+        :today-iso="store.today"
+        :busy="adjust.busy.value"
+        :error="adjust.error.value"
+        @confirm="adjust.confirm"
+        @remove="adjust.remove"
+        @close="adjust.close"
       />
     </Transition>
   </main>
@@ -425,11 +468,13 @@ onMounted(() => store.ensureLoaded());
   flex: none;
 }
 
-.invest {
+.invest,
+.acct-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding-top: 10px;
   border-top: 1px solid var(--divider-subtle);
 }
@@ -468,7 +513,14 @@ onMounted(() => store.ensureLoaded());
   font-style: italic;
 }
 
+.acct-actions {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
 .log-value,
+.adjust-btn,
 .acct-link {
   flex: none;
   min-height: 40px;

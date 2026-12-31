@@ -13,6 +13,8 @@ import { router } from '../router'
 import { pinSeedClock } from '../test/seedClock'
 import { useThemeStore } from '../stores/theme'
 import { essenceFor, essenceInk } from '../theme/essence'
+import { findRewardPreset } from '../data/cardRewardPresets'
+import { serializeRewardConfig } from '../domain/rewards'
 import budgetScreenRaw from '../screens/BudgetScreen.vue?raw'
 import { dbRef } from './helpers/appHarness'
 
@@ -57,13 +59,13 @@ describe('essence colors (B13)', () => {
   it('opens the editor prefilled and shows the derived shades of the pick (E2)', async () => {
     const wrapper = await mountAt('/accounts')
     const cash = wrapper.findAll('.acct').find((a) => a.text().includes('Cash'))!
-    await cash.trigger('click')
+    await cash.find('.acct-main').trigger('click')
     await flushPromises()
 
     const sheet = wrapper.find('[role="dialog"]')
     expect(sheet.attributes('aria-label')).toBe('Edit account')
     expect((sheet.find('input[aria-label="Account name"]').element as HTMLInputElement).value).toBe('Cash')
-    expect(sheet.findAll('.swatch')).toHaveLength(6)
+    expect(sheet.findAll('.swatch')).toHaveLength(12)
     expect(sheet.find('.swatch.picked').attributes('style')).toContain(rgb('#1E3A6E'))
 
     const shades = sheet.findAll('.shade')
@@ -76,7 +78,7 @@ describe('essence colors (B13)', () => {
   it('re-colours an account and the preview follows the new pick', async () => {
     const wrapper = await mountAt('/accounts')
     const cash = wrapper.findAll('.acct').find((a) => a.text().includes('Cash'))!
-    await cash.trigger('click')
+    await cash.find('.acct-main').trigger('click')
     await flushPromises()
 
     const sheet = wrapper.find('[role="dialog"]')
@@ -105,6 +107,7 @@ describe('essence colors (B13)', () => {
     const credit = sheet.findAll('.type').find((t) => t.text() === 'credit')!
     await credit.trigger('click')
     expect(sheet.find('.card-block').exists()).toBe(true)
+    expect(sheet.findAll('.sheen-swatch')).toHaveLength(6)
     expect(sheet.find('input[aria-label="Credit limit"]').exists()).toBe(true)
     expect(sheet.find('input[aria-label="Statement day"]').exists()).toBe(true)
     expect(sheet.find('input[aria-label="Pesos per point"]').exists()).toBe(true)
@@ -316,7 +319,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'Cash')).toHaveLength(2)
 
     const secondCash = wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'Cash')[1]!
-    await secondCash.trigger('click')
+    await secondCash.find('.acct-main').trigger('click')
     await flushPromises()
     let sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     expect(sheet.find('[role="alert"]').text()).toBe('An account with this name already exists.')
@@ -334,7 +337,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.text()).toContain('Petty Cash')
 
     const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
-    await bpiRow.trigger('click')
+    await bpiRow.find('.acct-main').trigger('click')
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     await sheet.find('input[aria-label="Account name"]').setValue('  bpi  ')
@@ -392,7 +395,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (3)')
 
     const dupBpi = wrapper.findAll('.acct').filter((a) => a.find('.name').text() === 'BPI')[1]!
-    await dupBpi.trigger('click')
+    await dupBpi.find('.acct-main').trigger('click')
     await flushPromises()
     let sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     expect(sheet.find('[role="alert"]').text()).toBe('An account with this name already exists.')
@@ -410,7 +413,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (2)')
 
     const bpiRow = wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'BPI')!
-    await bpiRow.trigger('click')
+    await bpiRow.find('.acct-main').trigger('click')
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     await sheet.find('.archive-btn').trigger('click')
@@ -418,7 +421,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     await flushPromises()
     expect(wrapper.find('.ui-group-title').text()).toBe('Active accounts (1)')
 
-    await wrapper.find('.acct').trigger('click')
+    await wrapper.find('.acct .acct-main').trigger('click')
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     expect((sheet.find('.archive-btn').element as HTMLButtonElement).disabled).toBe(true)
@@ -484,7 +487,7 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
       points_rate: 100000,
     })
 
-    await wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'Amex Blue')!.trigger('click')
+    await wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'Amex Blue')!.find('.acct-main').trigger('click')
     await flushPromises()
     sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
     expect((sheet.find('input[aria-label="Starting balance"]').element as HTMLInputElement).value).toBe('-12,345.50')
@@ -716,14 +719,14 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     expect(transferRow.find('.txn-amount').classes()).toContain('transfer')
 
     const lightFills = wrapper.findAll('.donut svg path.slice').map((p) => p.attributes('fill'))
-    expect(lightFills).toEqual(['#1E3A6E', '#3E7CB1'])
-    expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('#E1E7F0')
+    expect(lightFills).toEqual(['#7FA3E0', '#4BB3FD'])
+    expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('rgba(255, 255, 255, 0.14)')
 
     themeStore.setPreference('dark')
     await flushPromises()
     const darkFills = wrapper.findAll('.donut svg path.slice').map((p) => p.attributes('fill'))
     expect(darkFills).toEqual(['#7FA3E0', '#4BB3FD'])
-    expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('#23314D')
+    expect(wrapper.find('.donut svg circle').attributes('stroke')).toBe('rgba(255, 255, 255, 0.14)')
 
     await router.push('/accounts')
     await flushPromises()
@@ -753,6 +756,154 @@ describe('Phase 1 Batch 2 & DESIGN-01 integration', () => {
     const savingsBpi = wrapper.findAll('.acct').find((a) => a.find('.acct-name').text() === 'BPI')!
     expect(savingsSaffron.find('.acct-avatar').attributes('style')).toContain(rgb('#141E35'))
     expect(savingsBpi.find('.acct-avatar').attributes('style')).toContain(rgb('#FFFFFF'))
+
+    wrapper.unmount()
+  })
+
+  it('R4: applying a PH reward preset while editing an existing card only changes reward fields and switching away from credit clears card-only fields', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    const accountsRepo = createAccountsRepo(dbRef.current)
+    const txnsRepo = createTransactionsRepo(dbRef.current)
+
+    await accountsRepo.create({
+      id: 'acc-rcbc',
+      name: 'RCBC Classic',
+      type: 'credit_card',
+      starting_balance: -450000,
+      essence_color: '#1E3A6E',
+      archived: false,
+      credit_limit: 5000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: 3600,
+      sheen_color: '#FFE08A',
+      reward_config: null,
+    })
+    await txnsRepo.create({
+      id: 'txn-existing-cc',
+      amount: 120000,
+      kind: 'expense',
+      account_id: 'acc-rcbc',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-07-10',
+      note: 'Existing dinner',
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/accounts')
+    await flushPromises()
+
+    await wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'RCBC Classic')!.find('.acct-main').trigger('click')
+    await flushPromises()
+
+    let sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    const mayaBtn = sheet.findAll('.preset-chip').find((b) => b.text().trim() === 'Maya Black')!
+    await mayaBtn.trigger('click')
+    await flushPromises()
+
+    // Non-reward fields remain completely untouched
+    expect((sheet.find('input[aria-label="Account name"]').element as HTMLInputElement).value).toBe('RCBC Classic')
+    expect((sheet.find('input[aria-label="Starting balance"]').element as HTMLInputElement).value).toBe('-4,500')
+    expect((sheet.find('input[aria-label="Credit limit"]').element as HTMLInputElement).value).toBe('50,000')
+    expect((sheet.find('input[aria-label="Statement day"]').element as HTMLInputElement).value).toBe('15')
+    expect((sheet.find('input[aria-label="Due day"]').element as HTMLInputElement).value).toBe('5')
+    expect(sheet.find('.sheen-swatch.picked').attributes('aria-label')).toBe('Sheen color Champagne Gold')
+
+    // Reward fields reflect Maya Black preset
+    expect((sheet.find('input[aria-label="Reward unit label"]').element as HTMLInputElement).value).toBe('Maya Miles')
+    expect((sheet.find('input[aria-label="Pesos per mile"]').element as HTMLInputElement).value).toBe('40')
+
+    await sheet.find('.save').trigger('click')
+    await flushPromises()
+
+    const updatedCard = await accountsRepo.getById('acc-rcbc')
+    expect(updatedCard).toMatchObject({
+      name: 'RCBC Classic',
+      type: 'credit_card',
+      starting_balance: -450000,
+      essence_color: '#1E3A6E',
+      credit_limit: 5000000,
+      statement_day: 15,
+      due_day: 5,
+      points_rate: 4000,
+      sheen_color: '#FFE08A',
+      reward_config: serializeRewardConfig(findRewardPreset('maya-black')!.config),
+    })
+    const existingTxn = await txnsRepo.getById('txn-existing-cc')
+    expect(existingTxn).toMatchObject({ amount: 120000, account_id: 'acc-rcbc', note: 'Existing dinner' })
+
+    // Switching account type away from credit_card clears card-only fields cleanly on save
+    await wrapper.findAll('.acct').find((a) => a.find('.name').text() === 'RCBC Classic')!.find('.acct-main').trigger('click')
+    await flushPromises()
+    sheet = wrapper.find('[role="dialog"][aria-label="Edit account"]')
+    await sheet.findAll('.type').find((t) => t.text() === 'bank')!.trigger('click')
+    await flushPromises()
+    await sheet.find('.save').trigger('click')
+    await flushPromises()
+
+    const converted = await accountsRepo.getById('acc-rcbc')
+    expect(converted).toMatchObject({
+      id: 'acc-rcbc',
+      name: 'RCBC Classic',
+      type: 'bank',
+      starting_balance: -450000,
+      credit_limit: null,
+      statement_day: null,
+      due_day: null,
+      points_rate: null,
+      sheen_color: null,
+      reward_config: null,
+    })
+
+    wrapper.unmount()
+  })
+
+  it('R1/R3: StatisticsScreen cardLink displays "Payment due" for pending due dates without flagging red', async () => {
+    dbRef.current = await createSqlJsDriver()
+    await seed(dbRef.current)
+    await createAccountsRepo(dbRef.current).create({
+      id: 'acc-pending',
+      name: 'BPI Rewards',
+      type: 'credit_card',
+      starting_balance: 0,
+      essence_color: '#B3282D',
+      archived: false,
+      credit_limit: 5000000,
+      statement_day: 25,
+      due_day: 20, // dueDate = 2026-07-20 >= SEED_TODAY (2026-07-14)
+      points_rate: 3500,
+    })
+    await createTransactionsRepo(dbRef.current).create({
+      id: 'txn-pending-jun',
+      amount: 400000,
+      kind: 'expense',
+      account_id: 'acc-pending',
+      to_account_id: null,
+      category_id: 'cat-food',
+      date: '2026-06-10',
+      note: null,
+      discount_rule_id: null,
+      recurring_id: null,
+      saved_item_id: null,
+    })
+
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
+    await router.push('/stats')
+    await flushPromises()
+
+    await wrapper.findAll('.tab').find((b) => b.text() === 'Budget')!.trigger('click')
+    await flushPromises()
+
+    const link = wrapper.find('.card-link')
+    expect(link.exists()).toBe(true)
+    expect(link.classes()).not.toContain('bad')
+    expect(link.text()).toContain('BPI Rewards')
+    expect(link.text()).toContain('Payment due')
 
     wrapper.unmount()
   })
