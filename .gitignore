@@ -20,3 +20,6 @@ Thumbs.db
 
 # claude files
 .claude
+
+
+apps/web/android/app/release/mapping.txt
