@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { onMounted } from 'vue';
 import CategoryIcon from '../CategoryIcon.vue';
 import HubTutorialCard from '../HubTutorialCard.vue';
+import { PLUS_HOLD_OPTIONS, type PlusStyle } from '../../navigation/navSettings';
+import { useNavStore } from '../../stores/nav';
 
 defineProps<{
   hubTapped: boolean;
@@ -12,40 +15,28 @@ defineEmits<{
   held: [];
   continue: [];
 }>();
+
+const nav = useNavStore();
+
+onMounted(() => {
+  nav.hydrate();
+});
+
+const STYLE_OPTIONS: ReadonlyArray<{ id: PlusStyle; label: string }> = [
+  { id: 'gold', label: 'Gold' },
+  { id: 'navy', label: 'Navy' },
+];
 </script>
 
 <template>
   <section class="step-body step-enter">
     <div class="step-top">
       <div>
-        <h1 class="heading-lg">Use one button to log and navigate</h1>
+        <h1 class="heading-lg">Meet your bottom dock</h1>
         <p class="step-blurb">
-          Try tapping and holding the practice Hub below.
+          Switch tabs from the dock. Tap <strong>+</strong> to log, or hold it for a shortcut.
         </p>
       </div>
-
-      <ul class="ui-card-flush ui-divider-list">
-        <li class="check-row">
-          <div class="check-copy">
-            <div class="check-title">Tap &rarr; Log Entry</div>
-            <div class="check-sub">Add an expense, income, or saving in 2 taps.</div>
-          </div>
-          <span class="check-badge" :class="{ done: hubTapped }" aria-hidden="true">
-            <CategoryIcon v-if="hubTapped" name="check" :size="14" />
-            <span v-else>1</span>
-          </span>
-        </li>
-        <li class="check-row">
-          <div class="check-copy">
-            <div class="check-title">Hold &rarr; Navigation Hub</div>
-            <div class="check-sub">Switch to Budget, Savings, Stats, or More.</div>
-          </div>
-          <span class="check-badge" :class="{ done: hubHeld }" aria-hidden="true">
-            <CategoryIcon v-if="hubHeld" name="check" :size="14" />
-            <span v-else>2</span>
-          </span>
-        </li>
-      </ul>
 
       <HubTutorialCard
         :tapped="hubTapped"
@@ -53,6 +44,42 @@ defineEmits<{
         @tapped="$emit('tapped')"
         @held="$emit('held')"
       />
+
+      <div class="pref-group">
+        <span class="pref-label">+ Button style</span>
+        <div class="style-pills" role="group" aria-label="Plus button style">
+          <button
+            v-for="opt in STYLE_OPTIONS"
+            :key="opt.id"
+            type="button"
+            class="style-pill"
+            :class="{ active: nav.plusStyle === opt.id }"
+            :aria-pressed="nav.plusStyle === opt.id"
+            @click="nav.setPlusStyle(opt.id)"
+          >
+            <span class="style-dot" :class="opt.id" aria-hidden="true"></span>
+            <span>{{ opt.label }}</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="pref-group">
+        <span class="pref-label">Hold + shortcut (350ms)</span>
+        <div class="shortcut-strip scroll-x-hidden" role="group" aria-label="Hold shortcut">
+          <button
+            v-for="opt in PLUS_HOLD_OPTIONS"
+            :key="opt.id"
+            type="button"
+            class="shortcut-chip"
+            :class="{ active: nav.plusHoldAction === opt.id }"
+            :aria-pressed="nav.plusHoldAction === opt.id"
+            @click="nav.setPlusHoldAction(opt.id)"
+          >
+            <CategoryIcon :name="opt.icon" :size="15" aria-hidden="true" />
+            <span>{{ opt.label }}</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="step-actions">
@@ -107,6 +134,7 @@ defineEmits<{
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.25;
+  text-wrap: balance;
 }
 
 .step-blurb {
@@ -137,47 +165,105 @@ defineEmits<{
   opacity: 0.5;
 }
 
-.check-row {
-  padding: 12px 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.check-copy {
+.pref-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 8px;
 }
 
-.check-title {
-  font-size: var(--text-sm);
+.pref-label {
+  font-size: var(--text-xs);
   font-weight: 700;
-}
-
-.check-sub {
-  font-size: 12px;
   color: var(--color-textDim);
 }
 
-.check-badge {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  flex: none;
+.style-pills {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.style-pill {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--surface-card);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--surface-subtle);
-  color: var(--color-textDim);
-  font-size: 12px;
-  font-weight: 700;
+  gap: 8px;
+  border: 1.5px solid var(--color-border);
+  transition:
+    border-color 140ms ease,
+    color 140ms ease,
+    transform var(--dur-press) var(--ease-standard);
 }
 
-.check-badge.done {
-  background: var(--color-success);
-  color: #FFFFFF;
+.style-pill:active {
+  transform: scale(0.97);
+}
+
+.style-pill.active {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.style-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+.style-dot.gold {
+  background: var(--color-accent);
+}
+
+.style-dot.navy {
+  background: #1B2844;
+  border: 1.5px solid rgba(255, 201, 62, 0.7);
+}
+
+.shortcut-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.shortcut-chip {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease,
+    transform var(--dur-press) var(--ease-standard);
+}
+
+.shortcut-chip:active {
+  transform: scale(0.97);
+}
+
+.shortcut-chip.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: var(--color-onPrimary);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -186,11 +272,15 @@ defineEmits<{
     transform: none !important;
   }
 
-  .btn-primary {
+  .btn-primary,
+  .style-pill,
+  .shortcut-chip {
     transition-duration: 120ms !important;
   }
 
-  .btn-primary:active:not(:disabled) {
+  .btn-primary:active:not(:disabled),
+  .style-pill:active,
+  .shortcut-chip:active {
     transform: none !important;
   }
 }

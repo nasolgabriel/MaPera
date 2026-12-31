@@ -10,6 +10,7 @@ import OnboardingWalletsStep from '../components/onboarding/OnboardingWalletsSte
 import OnboardingWelcomeStep from '../components/onboarding/OnboardingWelcomeStep.vue';
 import {
   PRESET_ACCOUNTS,
+  type CreditCardDraft,
   type CustomWalletDraft,
   type PresetKey,
 } from '../components/onboarding/types';
@@ -21,6 +22,7 @@ import { parsePesoInputToCentavos, splitStarterBudget } from '../domain/onboardi
 import { daysLeftInMonth } from '../domain/split';
 import { useLedgerStore } from '../stores/ledger';
 import { useLockStore } from '../stores/lock';
+import { useNavStore } from '../stores/nav';
 import { useOnboardingStore } from '../stores/onboarding';
 import { useThemeStore } from '../stores/theme';
 import { formatCentavosForInput } from '../utils/moneyInput';
@@ -28,6 +30,7 @@ import { formatCentavosForInput } from '../utils/moneyInput';
 const router = useRouter();
 const store = useLedgerStore();
 const lock = useLockStore();
+const nav = useNavStore();
 const theme = useThemeStore();
 const onboarding = useOnboardingStore();
 
@@ -48,6 +51,7 @@ const presetInputs = ref<Record<PresetKey, string>>({
   mp2: '',
 });
 const customWallets = ref<CustomWalletDraft[]>([]);
+const creditCards = ref<CreditCardDraft[]>([]);
 const addingCustom = ref(false);
 const step2Error = ref<string | null>(null);
 const savingStep2 = ref(false);
@@ -110,6 +114,7 @@ function hydrateInitialDrafts(): void {
 }
 
 onMounted(async () => {
+  nav.hydrate();
   await store.ensureLoaded();
   hydrateInitialDrafts();
 });
@@ -160,7 +165,7 @@ const selectedPresetList = computed(() =>
 );
 
 const walletCount = computed(
-  () => 1 + selectedPresetList.value.length + customWallets.value.length,
+  () => 1 + selectedPresetList.value.length + customWallets.value.length + creditCards.value.length,
 );
 
 const step2TotalCentavos = computed<number | null>(() => {
@@ -205,6 +210,16 @@ function removeCustomWallet(id: string): void {
   step2Error.value = null;
 }
 
+function addCreditCard(card: CreditCardDraft): void {
+  creditCards.value.push(card);
+  step2Error.value = null;
+}
+
+function removeCreditCard(id: string): void {
+  creditCards.value = creditCards.value.filter((c) => c.id !== id);
+  step2Error.value = null;
+}
+
 function onCustomInputUpdate(id: string, val: string): void {
   step2Error.value = null;
   const target = customWallets.value.find((c) => c.id === id);
@@ -246,6 +261,8 @@ async function commitStep2(): Promise<void> {
       statement_day: null,
       due_day: null,
       points_rate: null,
+      sheen_color: null,
+      reward_config: null,
     }),
   ];
 
@@ -266,6 +283,8 @@ async function commitStep2(): Promise<void> {
         statement_day: null,
         due_day: null,
         points_rate: null,
+        sheen_color: null,
+        reward_config: null,
       }),
     );
   }
@@ -287,6 +306,26 @@ async function commitStep2(): Promise<void> {
         statement_day: null,
         due_day: null,
         points_rate: null,
+        sheen_color: null,
+        reward_config: null,
+      }),
+    );
+  }
+
+  for (const card of creditCards.value) {
+    toSave.push(
+      buildAccountRecord(card.id, {
+        name: card.name,
+        type: 'credit_card',
+        starting_balance: 0,
+        essence_color: card.essence_color,
+        archived: false,
+        credit_limit: card.credit_limit,
+        statement_day: null,
+        due_day: null,
+        points_rate: card.points_rate,
+        sheen_color: card.sheen_color,
+        reward_config: card.reward_config,
       }),
     );
   }
@@ -543,6 +582,7 @@ function finishOnboarding(): void {
       :selected-presets="selectedPresets"
       :preset-inputs="presetInputs"
       :custom-wallets="customWallets"
+      :credit-cards="creditCards"
       :adding-custom="addingCustom"
       :wallet-count="walletCount"
       :total-centavos="step2TotalCentavos"
@@ -556,6 +596,8 @@ function finishOnboarding(): void {
       @add-custom="addCustomWallet"
       @remove-custom="removeCustomWallet"
       @update:custom-input="onCustomInputUpdate"
+      @add-card="addCreditCard"
+      @remove-card="removeCreditCard"
       @continue="commitStep2"
     />
 
@@ -594,6 +636,7 @@ function finishOnboarding(): void {
       :total-starting-balance="totalStartingBalance"
       :total-live-month-cap="totalLiveMonthCap"
       :active-wallet-count="activeAccounts.length"
+      :hold-shortcut-label="nav.holdOption.label"
       :theme-preference="theme.preference"
       :lock-enabled="lock.enabled"
       @select-theme="theme.setPreference($event)"

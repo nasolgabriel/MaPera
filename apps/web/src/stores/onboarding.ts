@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { onScopeDispose, ref } from 'vue';
-import type { Account, Budget, Transaction } from '../db/repositories/types';
+import type { Account, BalanceAdjustment, Budget, Transaction } from '../db/repositories/types';
 import { isFreshLedger } from '../domain/onboarding';
 import {
   clearOnboardingStatus,
@@ -78,10 +78,11 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     transactions: Transaction[],
     allBudgets: Budget[],
     isDemo: boolean,
+    balanceAdjustments: BalanceAdjustment[] = [],
   ): boolean {
     if (!hydrated.value) hydrate();
     if (status.value !== 'pending') return false;
-    if (isDemo || !isFreshLedger(accounts, transactions, allBudgets)) {
+    if (isDemo || !isFreshLedger(accounts, transactions, allBudgets, balanceAdjustments)) {
       complete();
       tourStatus.value = 'done';
       writeTourStatus('done');

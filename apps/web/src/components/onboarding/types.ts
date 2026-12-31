@@ -20,6 +20,18 @@ export interface CustomWalletDraft {
   input: string;
 }
 
+export interface CreditCardDraft {
+  id: string;
+  name: string;
+  essence_color: string;
+  sheen_color: string;
+  credit_limit: number | null;
+  points_rate: number | null;
+  preset_id: string | null;
+  reward_config: string | null;
+  summary: string;
+}
+
 export const PRESET_ACCOUNTS: readonly PresetAccountDef[] = [
   { key: 'gcash', id: 'acc-gcash', name: 'GCash', type: 'ewallet', essence_color: '#1E3A6E', bucketLabel: 'Savings' },
   { key: 'maya', id: 'acc-maya', name: 'Maya', type: 'ewallet', essence_color: '#0D7A3F', bucketLabel: 'Savings' },

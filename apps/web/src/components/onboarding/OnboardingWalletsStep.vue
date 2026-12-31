@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { normalizeAccountName } from '../../db/repositories/accountsRepo';
-import { essenceInk } from '../../theme/essence';
+import { essenceGradient, essenceInk, sheenVars } from '../../theme/essence';
 import { essenceColors } from '../../theme/tokens';
 import { formatPesoCompact as formatPeso } from '../../utils/money';
 import { applyMoneyInputEvent } from '../../utils/moneyInput';
 import CategoryIcon from '../CategoryIcon.vue';
+import OnboardingCardSheet from './OnboardingCardSheet.vue';
 import {
   CUSTOM_TYPES,
   PRESET_ACCOUNTS,
   accountTypeIcon,
+  type CreditCardDraft,
   type CustomWalletDraft,
   type PresetKey,
 } from './types';
@@ -19,6 +21,7 @@ const props = defineProps<{
   selectedPresets: Record<PresetKey, boolean>;
   presetInputs: Record<PresetKey, string>;
   customWallets: CustomWalletDraft[];
+  creditCards: CreditCardDraft[];
   addingCustom: boolean;
   walletCount: number;
   totalCentavos: number | null;
@@ -35,6 +38,8 @@ const emit = defineEmits<{
   'add-custom': [wallet: CustomWalletDraft];
   'remove-custom': [id: string];
   'update:customInput': [id: string, value: string];
+  'add-card': [card: CreditCardDraft];
+  'remove-card': [id: string];
   continue: [];
 }>();
 
@@ -42,10 +47,14 @@ const customDraftName = ref('');
 const customDraftType = ref<CustomWalletDraft['type']>('ewallet');
 const customDraftColor = ref<string>(essenceColors[5]);
 const customError = ref<string | null>(null);
+const cardSheetOpen = ref(false);
 
 const selectedPresetList = computed(() =>
   PRESET_ACCOUNTS.filter((p) => props.selectedPresets[p.key]),
 );
+
+const unitSingular = computed(() => (props.creditCards.length > 0 ? 'account' : 'wallet'));
+const unitPlural = computed(() => (props.creditCards.length > 0 ? 'accounts' : 'wallets'));
 
 watch(
   () => props.addingCustom,
@@ -75,9 +84,23 @@ function isDuplicateWalletName(candidateName: string): boolean {
     normalizeAccountName('Cash'),
     ...PRESET_ACCOUNTS.map((p) => normalizeAccountName(p.name)),
     ...props.customWallets.map((c) => normalizeAccountName(c.name)),
+    ...props.creditCards.map((c) => normalizeAccountName(c.name)),
     ...props.existingAccountNames,
   ]);
   return taken.has(normalized);
+}
+
+function onAddCard(card: CreditCardDraft): void {
+  emit('add-card', card);
+  cardSheetOpen.value = false;
+}
+
+function cardRowStyle(card: CreditCardDraft): Record<string, string> {
+  return {
+    background: essenceGradient(card.essence_color),
+    color: essenceInk(card.essence_color),
+    ...sheenVars(card.sheen_color),
+  };
 }
 
 function saveCustomWallet(): void {
@@ -159,6 +182,11 @@ function onCustomBalanceInput(wallet: CustomWalletDraft, e: Event): void {
         <button type="button" class="custom-trigger" @click="openCustomWallet">
           <CategoryIcon name="plus" :size="14" />
           <span>Custom</span>
+        </button>
+
+        <button type="button" class="card-trigger" @click="cardSheetOpen = true">
+          <CategoryIcon name="card" :size="14" />
+          <span>+ Card</span>
         </button>
       </div>
 
@@ -310,8 +338,32 @@ function onCustomBalanceInput(wallet: CustomWalletDraft, e: Event): void {
           </label>
         </div>
 
+        <div
+          v-for="card in creditCards"
+          :key="card.id"
+          class="card-row ui-sheen"
+          :style="cardRowStyle(card)"
+        >
+          <div class="card-row-copy">
+            <div class="card-row-head">
+              <span class="card-sheen-dot" :style="{ background: card.sheen_color }" aria-hidden="true" />
+              <span class="card-row-name">{{ card.name }}</span>
+            </div>
+            <div class="card-row-sub">
+              {{ card.credit_limit ? `Limit ${formatPeso(card.credit_limit)} · ` : '' }}{{ card.summary }}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="remove-card-btn"
+            @click="$emit('remove-card', card.id)"
+          >
+            Remove
+          </button>
+        </div>
+
         <p class="wallet-footnote">
-          Credit cards &amp; extra accounts can be added anytime in More.
+          Add credit cards, rewards, or extra accounts in Accounts later.
         </p>
       </div>
     </div>
@@ -322,7 +374,7 @@ function onCustomBalanceInput(wallet: CustomWalletDraft, e: Event): void {
       </p>
       <div class="summary-strip">
         <span class="summary-strip-dim">
-          {{ walletCount }} {{ walletCount === 1 ? 'wallet' : 'wallets' }} ready
+          {{ walletCount }} {{ walletCount === 1 ? unitSingular : unitPlural }} ready
         </span>
         <span class="amount">
           {{
@@ -343,12 +395,22 @@ function onCustomBalanceInput(wallet: CustomWalletDraft, e: Event): void {
         {{
           saving
             ? 'Saving…'
-            : `Continue with ${walletCount} ${walletCount === 1 ? 'wallet' : 'wallets'}`
+            : `Continue with ${walletCount} ${walletCount === 1 ? unitSingular : unitPlural}`
         }}
       </button>
     </div>
+
+    <Transition name="sheet">
+      <OnboardingCardSheet
+        v-if="cardSheetOpen"
+        :is-duplicate-name="isDuplicateWalletName"
+        @add="onAddCard"
+        @close="cardSheetOpen = false"
+      />
+    </Transition>
   </section>
 </template>
+
 <style scoped>
 .step-body {
   flex: 1;
@@ -468,6 +530,82 @@ function onCustomBalanceInput(wallet: CustomWalletDraft, e: Event): void {
   font-weight: 700;
 }
 
+.card-trigger {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-accent-tint);
+  color: var(--color-accentText);
+  border: 1px dashed var(--color-accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.card-row {
+  padding: 12px 14px;
+  border-radius: var(--radius-tile);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.card-row-copy,
+.remove-card-btn {
+  position: relative;
+  z-index: 1;
+}
+
+.card-row-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.card-row-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card-sheen-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.card-row-name {
+  font-size: var(--text-base);
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-row-sub {
+  font-size: 12px;
+  opacity: 0.85;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remove-card-btn {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.16);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+
 .custom-composer {
   display: flex;
   flex-direction: column;
@@ -534,14 +672,14 @@ function onCustomBalanceInput(wallet: CustomWalletDraft, e: Event): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .swatch-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, 28px);
+  gap: 8px;
 }
 
 .swatch {

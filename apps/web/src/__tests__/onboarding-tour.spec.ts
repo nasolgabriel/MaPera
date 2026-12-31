@@ -176,6 +176,40 @@ describe('onboarding & guided tour', () => {
     expect(reconciledAccounts.find((a) => a.name === 'Seabank')?.archived).toBe(true)
   })
 
+  it('adds an optional credit card with PH reward preset and metallic sheen on Step 2', async () => {
+    const { wrapper } = await mountFreshApp(seedStarterDefaults)
+    await advanceToStep2(wrapper)
+
+    await wrapper.find('.card-trigger').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label="Add credit card"]').exists()).toBe(true)
+
+    await wrapper.findAll('.card-preset-btn').find((b) => b.text().includes('BPI Amore'))!.trigger('click')
+    await wrapper.find('input[aria-label="Credit limit"]').setValue('80000')
+    await wrapper.find('.sheen-swatch[aria-label="Sheen #FBCFE8"]').trigger('click')
+    await wrapper.find('.card-sheet .btn-primary').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Add credit card"]').exists()).toBe(false)
+    expect(wrapper.find('.card-row').text()).toContain('BPI Amore Cashback')
+    expect(wrapper.find('.btn-primary').text()).toBe('Continue with 2 accounts')
+
+    await wrapper.find('.btn-primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.step-label').text()).toBe('Step 3 of 5')
+
+    const accounts = await createAccountsRepo(dbRef.current!).list()
+    const card = accounts.find((a) => a.type === 'credit_card')
+    expect(card).toMatchObject({
+      name: 'BPI Amore Cashback',
+      type: 'credit_card',
+      credit_limit: 8000000,
+      sheen_color: '#FBCFE8',
+      archived: false,
+    })
+    expect(card?.reward_config).toContain('bpi-amore')
+  })
+
   it('persists Quick 50/30/20 caps, By-category custom caps, and clears caps on Back/Skip', async () => {
     const { wrapper, pinia } = await mountFreshApp(seedStarterDefaults)
     await advanceToStep3(wrapper)
@@ -258,13 +292,30 @@ describe('onboarding & guided tour', () => {
     await wrapper.findAll('.fallback-btn').find((b) => b.text() === 'Simulate hold')!.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.check-badge.done')).toHaveLength(2)
-    expect(wrapper.findAll('.hub-arc-chip.open')).toHaveLength(4)
+    expect(wrapper.find('.shortcut-preview.open').exists()).toBe(true)
+    expect(wrapper.find('.shortcut-preview-title').text()).toBe('Fare Discount opened')
     expect(wrapper.find('.coach-pill').text()).toBe('Both gestures work.')
     expect(wrapper.find('.btn-primary').text()).toBe('Continue')
+
+    await wrapper.findAll('.shortcut-chip').find((c) => c.text().includes('Menu Hub'))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.hub-arc-chip.open')).toHaveLength(4)
+
+    await wrapper.findAll('.style-pill').find((b) => b.text().includes('Navy'))!.trigger('click')
+    await wrapper.findAll('.shortcut-chip').find((c) => c.text().includes('Off'))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.hub-circle').classes()).toContain('navy')
+    expect(wrapper.find('.check-badge.off').exists()).toBe(true)
+    expect(wrapper.findAll('.fallback-btn').some((b) => b.text() === 'Simulate hold')).toBe(false)
+    expect(wrapper.find('.coach-pill').text()).toBe('Tap works · Hold shortcut is off.')
+
+    await wrapper.findAll('.shortcut-chip').find((c) => c.text().includes('Accounts'))!.trigger('click')
+    await flushPromises()
 
     await wrapper.find('.btn-primary').trigger('click')
     await flushPromises()
     expect(wrapper.find('.step-label').text()).toBe('Step 5 of 5')
+    expect(wrapper.text()).toContain('Hold +: Accounts')
     await wrapper.find('.btn-primary').trigger('click')
     await flushPromises()
 
@@ -392,6 +443,9 @@ describe('onboarding & guided tour', () => {
         expect(wrapper.find('.coach-kicker').text()).toContain(`Guide ${stop.index} of 7`)
         expect(document.querySelector(`[data-tour-id="${stop.tourId}"]`)).not.toBeNull()
       })
+      if (stop.tourId === 'hub') {
+        expect(wrapper.find('.coach-body').text()).toContain('Fare Discount')
+      }
       const nextBtn = wrapper.find('.coach-next')
       expect(nextBtn.text()).toBe(i === expectedStops.length - 1 ? 'Done' : 'Next')
       await nextBtn.trigger('click')

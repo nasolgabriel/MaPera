@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { isFreshLedger, parsePesoInputToCentavos, splitStarterBudget } from './onboarding';
-import type { Account, Budget, Transaction } from '../db/repositories/types';
+import type { Account, BalanceAdjustment, Budget, Transaction } from '../db/repositories/types';
 
 function makeAccount(id: string): Account {
   return {
@@ -42,15 +42,29 @@ function makeBudget(id: string): Budget {
   };
 }
 
+function makeAdjustment(id: string): BalanceAdjustment {
+  return {
+    id,
+    account_id: 'acc-cash',
+    date: '2026-07-02',
+    previous_balance: 0,
+    actual_balance: 5000,
+    delta: 5000,
+    reason: 'cash_count',
+    note: null,
+  };
+}
+
 describe('isFreshLedger', () => {
   it('returns true for an empty ledger and for seedStarterDefaults shape (1 account, 0 txns, 0 budgets)', () => {
     expect(isFreshLedger([], [], [])).toBe(true);
     expect(isFreshLedger([makeAccount('acc-cash')], [], [])).toBe(true);
   });
 
-  it('returns false when transactions, budgets, or more than 1 account exist', () => {
+  it('returns false when transactions, budgets, balance adjustments, or more than 1 account exist', () => {
     expect(isFreshLedger([makeAccount('acc-cash')], [makeTxn('t1')], [])).toBe(false);
     expect(isFreshLedger([makeAccount('acc-cash')], [], [makeBudget('b1')])).toBe(false);
+    expect(isFreshLedger([makeAccount('acc-cash')], [], [], [makeAdjustment('adj-1')])).toBe(false);
     expect(isFreshLedger([makeAccount('acc-cash'), makeAccount('acc-bank')], [], [])).toBe(false);
     expect(
       isFreshLedger(

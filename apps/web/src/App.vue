@@ -71,6 +71,7 @@ watch(
       store.transactions,
       store.allBudgets,
       isDemoSeed(),
+      store.balanceAdjustments,
     );
     if (needsOnboarding && routeName === 'budget') {
       void router.replace('/onboarding');

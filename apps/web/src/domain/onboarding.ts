@@ -1,12 +1,18 @@
-import type { Account, Budget, Transaction } from '../db/repositories/types';
+import type { Account, BalanceAdjustment, Budget, Transaction } from '../db/repositories/types';
 import { parseMoneyToCentavos } from '../utils/moneyInput';
 
 export function isFreshLedger(
   accounts: Account[],
   transactions: Transaction[],
   budgets: Budget[],
+  balanceAdjustments: BalanceAdjustment[] = [],
 ): boolean {
-  return transactions.length === 0 && budgets.length === 0 && accounts.length <= 1;
+  return (
+    transactions.length === 0 &&
+    budgets.length === 0 &&
+    balanceAdjustments.length === 0 &&
+    accounts.length <= 1
+  );
 }
 
 export function splitStarterBudget(

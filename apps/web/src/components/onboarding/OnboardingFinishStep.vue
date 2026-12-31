@@ -8,6 +8,7 @@ defineProps<{
   totalStartingBalance: number;
   totalLiveMonthCap: number;
   activeWalletCount: number;
+  holdShortcutLabel: string;
   themePreference: ThemePreference;
   lockEnabled: boolean;
 }>();
@@ -25,7 +26,7 @@ defineEmits<{
       <div>
         <h1 class="heading-lg">You’re ready to track</h1>
         <p class="step-blurb">
-          You can change these settings in More.
+          Change these settings in More later.
         </p>
       </div>
 
@@ -49,7 +50,7 @@ defineEmits<{
             {{ activeWalletCount }}
             {{ activeWalletCount === 1 ? 'wallet' : 'wallets' }} set up
           </span>
-          <span>Stored locally</span>
+          <span>Hold +: {{ holdShortcutLabel }}</span>
         </div>
       </div>
 
